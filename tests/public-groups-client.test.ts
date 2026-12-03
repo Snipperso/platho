@@ -28,7 +28,7 @@ describe('PUBLIC GROUPS — the client dispatch', () => {
     expect(send, 'the record decides the lane').toContain('const publicHeld = publicRuntime?.get(groupId) ?? null;');
     expect(send).toContain('const publicRecord = publicHeld && (!publicHeld.leftAt || !privateHeld) ? publicHeld : null;');
     expect(send).toContain('if (publicHeld && !publicHeld.leftAt && privateHeld && !privateHeld.leftAt) {');
-    expect(send).toContain('const sent = await publicRuntime.say(groupId, text, { onSealed: stampEcho });');
+    expect(send).toContain('const sent = await publicRuntime.say(groupId, text, { replyTo, onSealed: stampEcho });');
     expect(send, 'the echo carries the key the pass will confirm').toContain('echo.groupChainKey = sent.key;');
     expect(send, 'and who wrote it, for the report door').toContain('echo.groupPublic = { senderWallet: rawWalletAddress(plathoWallet?.address), coords: null };');
     expect(send).toContain("const keyOf = ({ epoch, generation, firstSeq }, self) => `${epoch}.${generation}.${self ? [...self].map((b) => b.toString(16).padStart(2, '0')).join('') : 'self'}.${firstSeq}`;");
@@ -163,7 +163,7 @@ describe('PUBLIC GROUPS — the client dispatch', () => {
   });
 
   it('PGC-08: a public group message is public content — reportable from its row by the comment\'s door', () => {
-    const row = code(RAW.slice(RAW.indexOf('const buildMessageRow = (message, showMeta, groupStart) => {'), RAW.indexOf('const buildMessageRow = (message, showMeta, groupStart) => {') + 20000));
+    const row = code(RAW.slice(RAW.indexOf('const buildMessageRow = (message, showMeta, groupStart, senderWallet = null) => {'), RAW.indexOf('const buildMessageRow = (message, showMeta, groupStart, senderWallet = null) => {') + 20000));
     expect(row).toContain('appendGroupRowReportButton(row, message);');
     const report = code(block(RAW, 'function appendGroupRowReportButton('));
     expect(report, 'nothing without coordinates, a moderation-capable build, and somebody else\'s words')
@@ -223,9 +223,9 @@ describe('PUBLIC GROUPS — the client dispatch', () => {
     expect(cost).toContain(': isPublicGroupThread(activeThread())');
     expect(cost).toContain("? publicGroupComposerCostLine(messageInput?.value ?? '')");
     const groupLine = code(block(RAW, 'function publicGroupComposerCostLine('));
-    expect(groupLine).toContain("encodeMessageDocumentBlocks(publicGroupDocumentBlocks([{ type: 'text', text: String(text ?? '') }]))");
-    expect(groupLine).toContain('publicComposerFinalCostLine(plan, uid === null ? null : { kind: 1, postUid: uid },');
-    expect(groupLine).toContain("publicGroupChargeFor([{ type: 'text', text: String(text ?? '') }]).nanotons");
+    expect(groupLine).toContain("const blocks = [...(reply ? [reply] : []), { type: 'text', text: String(text ?? '').trim() }];");
+    expect(groupLine).toContain('encodeMessageDocumentBlocks(publicGroupDocumentBlocks(blocks))');
+    expect(groupLine).toContain('publicComposerFinalCostLine(plan, uid === null ? null : { kind: 1, postUid: uid }, publicGroupChargeFor(blocks).nanotons);');
     const line = code(block(RAW, 'function composerCostAndHoldLine('));
     expect(line).toContain("return { text: t(upTo ? 'composer.costStatus' : 'composer.costFinal', params), state: 'ready', parts };");
     expect(code(block(RAW, 'function publicComposerFinalCostLine('))).toContain('return composerCostAndHoldLine({ cost: row.cost, hold: need, parts: row.parts });');
@@ -252,7 +252,7 @@ describe('PUBLIC GROUPS — the client dispatch', () => {
     expect(label).toContain('const declared = member?.name ?? (key ? record?.known?.[key]?.name : null) ?? null;');
     expect(label).toContain('groupPersonLabel(row?.senderWallet ?? null, declared, null)');
     const person = code(block(RAW, 'function groupPersonLabel('));
-    expect(person).toContain('const proven = knownNameForWallet(wallet);');
+    expect(person).toContain('const proven = shared ? provenUsernameForWallet(wallet) : knownNameForWallet(wallet);');
     expect(person).toContain('if (name && wallet) return `${name} · ${shortAddress(wallet)}`;');
     const fold = code(block(RAW, 'function applyPublicGroupMessagesToThread('));
     expect(fold, 'the claim goes through the same verification a comment\'s does').toContain('adoptPostSenderUsernameClaim(row.senderWallet, String(row.senderUsername));');

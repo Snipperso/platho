@@ -1,9 +1,9 @@
-import { amountInFor, buildSwapMessage, quoteSwap, readSwapPool, swapAttachedNanotons, swapPairsFrom, swapToken } from './wallet-swap.mjs?v=35';
+import { amountInFor, buildSwapMessage, quoteSwap, readSwapPool, swapAttachedNanotons, swapPairsFrom, swapToken } from './wallet-swap.mjs?v=36';
 import {
   DEDUST, buildDedustSwapMessage, dedustAmountInFor, dedustPairsFrom, dedustSwapAttachedNanotons, dedustToken, estimateDedustSwap, quoteDedustSwap,
   readDedustPool,
-} from './wallet-swap-dedust.mjs?v=28';
-import { POOL_ACTIVITY, POOL_ACTIVITY_NEW, POOL_ACTIVITY_TAKEN } from './pool-activity.mjs?v=12';
+} from './wallet-swap-dedust.mjs?v=29';
+import { POOL_ACTIVITY, POOL_ACTIVITY_NEW, POOL_ACTIVITY_TAKEN } from './pool-activity.mjs?v=13';
 
 export const STONFI = 'stonfi';
 export { DEDUST };

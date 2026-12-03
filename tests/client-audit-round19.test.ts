@@ -2117,7 +2117,7 @@ describe('R19 — what a session saw and asked leaves with it; a face that canno
       clearTimeout: (id: number) => { timers.delete(id); }, threads: [],
       enqueueAvatarChainRead: { drop() {} }, enqueueUsernameHygiene: { drop() {} }, chatSpokenArrivals: null, chatAnnouncer: { textContent: '' },
     };
-    for (const name of ['convBucketSeqMarks', 'convGapFloors', 'convDeepWalkPending', 'convDeepWalkShort', 'historyWindowState', 'convThreadIdentityAttempted',
+    for (const name of ['convBucketSeqMarks', 'convGapFloors', 'convWalkedThrough', 'convDeepWalkPending', 'convDeepWalkShort', 'historyWindowState', 'convThreadIdentityAttempted',
       'inboundPeerIdentityInFlight', 'profileAvatarLoadPromises', 'profileAvatarLoadsLookedAt', 'profileAvatarAbsentUntil', 'profileAvatarVersionMissUntil',
       'groupAccessTriedAt', 'groupInviteAnswerTokens', 'groupControlFailureShownAt']) env[name] = new Map();
     const { api } = liftWith(env, [fn('function seenThreadRowIds() {'), fn('function threadRowSeen(threadId) {'), line('const THREAD_FACE_DWELL_MS = '),

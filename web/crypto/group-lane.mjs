@@ -1,8 +1,6 @@
 
 import { ed25519 } from '../vendor/@noble/curves/ed25519.js';
 
-export const GROUP_ROOT_SALT_DOMAIN = 'PLATHO.GROUP.ROOT.SALT.V1';
-export const GROUP_ROOT_INFO_DOMAIN = 'PLATHO.GROUP.ROOT.V1';
 export const GROUP_RATCHET_SALT_DOMAIN = 'PLATHO.GROUP.RATCHET.SALT.V1';
 export const GROUP_RATCHET_INFO_DOMAIN = 'PLATHO.GROUP.RATCHET.V1';
 export const GROUP_MEMBER_SALT_DOMAIN = 'PLATHO.GROUP.MEMBER.SALT.V1';
@@ -113,15 +111,68 @@ export function groupEpochFromSeconds(createdAtSec) {
 export async function createGroupFounding({ entropy, createdAtSec, generation = 0 }) {
   assertBytes('entropy', entropy, GROUP_KEY_BYTES);
   const epoch = groupEpochFromSeconds(createdAtSec);
-  const groupId = await hkdf256(entropy, utf8(GROUP_ROOT_SALT_DOMAIN), utf8(GROUP_ROOT_INFO_DOMAIN), GROUP_ID_BYTES);
+  const foundingSeed = await hkdf256(entropy, utf8(GROUP_FOUNDING_SALT_DOMAIN), utf8(GROUP_FOUNDING_INFO_DOMAIN), GROUP_KEY_BYTES);
+  const groupId = await groupIdOfFounding(ed25519.getPublicKey(foundingSeed));
   const key = await hkdf256(
     entropy,
     utf8(GROUP_RATCHET_SALT_DOMAIN),
     concatBytes(utf8(GROUP_RATCHET_INFO_DOMAIN), groupId, u32be(epoch), u32be(generation)),
     GROUP_KEY_BYTES,
   );
-  return { groupId, key, epoch, generation, rosterKey: await groupRosterKey({ key, groupId, generation }) };
+  return { groupId, key, epoch, generation, rosterKey: await groupRosterKey({ key, groupId, generation }), foundingSeed };
 }
+
+const GROUP_ROOTED_MARK = new Uint8Array([0x50, 0x47, 0x52, 0x31]);
+const GROUP_FOUNDING_SALT_DOMAIN = 'PLATHO.GROUP.FOUNDING.SALT.V1';
+const GROUP_FOUNDING_INFO_DOMAIN = 'PLATHO.GROUP.FOUNDING.V1';
+const GROUP_FOUNDING_ID_DOMAIN = 'PLATHO.GROUP.FOUNDING.ID.V1';
+const GROUP_FOUNDING_SIG_DOMAIN = 'PLATHO.GROUP.FOUNDING.SIG.V1';
+const GROUP_OWNER_LINK_DOMAIN = 'PLATHO.GROUP.OWNER.LINK.V1';
+async function groupIdOfFounding(foundingPublicKey) {
+  const tail = await hkdf256(foundingPublicKey, utf8(GROUP_FOUNDING_ID_DOMAIN), utf8(GROUP_FOUNDING_ID_DOMAIN), GROUP_ID_BYTES - GROUP_ROOTED_MARK.length);
+  return concatBytes(GROUP_ROOTED_MARK, tail);
+}
+export function isRootedGroupId(groupId) {
+  const id = joinIdBytes(groupId);
+  return id.length === GROUP_ID_BYTES && GROUP_ROOTED_MARK.every((b, i) => id[i] === b);
+}
+const keyOk = (key) => {
+  try { return key instanceof Uint8Array && key.length === 32 && !ed25519.Point.fromBytes(key).isSmallOrder(); } catch { return false; }
+};
+const sigOk = (sig) => sig instanceof Uint8Array && sig.length === 64;
+const verifyQuiet = (sig, message, key) => { try { return sigOk(sig) && keyOk(key) && ed25519.verify(sig, message, key); } catch { return false; } };
+const foundingBytes = (groupId, founderKey) => concatBytes(utf8(GROUP_FOUNDING_SIG_DOMAIN), joinIdBytes(groupId), founderKey);
+const linkBytes = (groupId, index, prevKey, nextKey) => concatBytes(utf8(GROUP_OWNER_LINK_DOMAIN), joinIdBytes(groupId), u32be(index), prevKey, nextKey);
+export function signGroupFounding({ foundingSeed, groupId, founderKey }) {
+  assertBytes('foundingSeed', foundingSeed, GROUP_KEY_BYTES);
+  return { foundingKey: ed25519.getPublicKey(foundingSeed), founderKey, signature: ed25519.sign(foundingBytes(groupId, founderKey), foundingSeed) };
+}
+export function signGroupOwnerLink({ memberSeed, groupId, index, nextKey }) {
+  assertBytes('memberSeed', memberSeed, GROUP_KEY_BYTES);
+  return ed25519.sign(linkBytes(groupId, index, groupMemberPublicKey(memberSeed), nextKey), memberSeed);
+}
+export async function verifyGroupRoot({ groupId, founding, links = [] }) {
+  if (!isRootedGroupId(groupId) || !founding || !keyOk(founding.foundingKey)) return null;
+  const id = joinIdBytes(groupId);
+  const expected = await groupIdOfFounding(founding.foundingKey);
+  if (expected.length !== id.length || expected.some((b, i) => b !== id[i])) return null;
+  if (!verifyQuiet(founding.signature, foundingBytes(id, founding.founderKey), founding.foundingKey)) return null;
+  return groupOwnerChainKeys({ groupId: id, founderKey: founding.founderKey, links });
+}
+export function groupOwnerChainKeys({ groupId, founderKey, links = [] }) {
+  if (!keyOk(founderKey)) return null;
+  const keys = [founderKey];
+  for (let i = 0; i < links.length; i += 1) {
+    const link = links[i];
+    if (!link || !keyOk(link.key) || sameBytes(link.key, keys[i]) || !verifyQuiet(link.signature, linkBytes(groupId, i + 1, keys[i], link.key), keys[i])) return null;
+    keys.push(link.key);
+  }
+  return keys;
+}
+export function verifyGroupOwnerLink({ groupId, index, prevKey, nextKey, signature }) {
+  return keyOk(prevKey) && keyOk(nextKey) && !sameBytes(prevKey, nextKey) && verifyQuiet(signature, linkBytes(groupId, index, prevKey, nextKey), prevKey);
+}
+function sameBytes(a, b) { return a.length === b.length && a.every((x, i) => x === b[i]); }
 
 export async function groupRosterKey({ key, groupId, generation }) {
   assertBytes('key', key, GROUP_KEY_BYTES);
@@ -194,7 +245,7 @@ export function groupMemberPublicKey(memberSeed) {
 
 export function isValidGroupKey(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return false;
-  try { ed25519.Point.fromBytes(bytes); return true; } catch { return false; }
+  try { return !ed25519.Point.fromBytes(bytes).isSmallOrder(); } catch { return false; }
 }
 
 export async function groupLaneBlind({ key, groupId, memberPublicKey, epoch, generation }) {
@@ -240,6 +291,47 @@ export async function groupLaneSigner({ key, groupId, memberSeed, epoch, generat
       return concatBytes(R, scalarToBytesLE(s));
     },
   };
+}
+
+const GROUP_JOIN_SIG_DOMAIN = 'platho.group.join.sig.v2';
+const joinIdBytes = (groupId) => (groupId instanceof Uint8Array ? groupId : Uint8Array.from(String(groupId).match(/../g) ?? [], (h) => parseInt(h, 16)));
+function groupJoinSignedBytes({ groupId, groupKey, wallet = '', x25519PublicKey = null, mlKem768PublicKey = null }) {
+  const walletBytes = utf8(String(wallet ?? '').trim().toLowerCase());
+  return concatBytes(utf8(GROUP_JOIN_SIG_DOMAIN), joinIdBytes(groupId), groupKey, new Uint8Array([walletBytes.length & 0xff]), walletBytes,
+    x25519PublicKey instanceof Uint8Array ? x25519PublicKey : new Uint8Array(0), mlKem768PublicKey instanceof Uint8Array ? mlKem768PublicKey : new Uint8Array(0));
+}
+export function signGroupJoin({ memberSeed, groupId, wallet = '', x25519PublicKey = null, mlKem768PublicKey = null }) {
+  assertBytes('memberSeed', memberSeed, GROUP_KEY_BYTES);
+  return ed25519.sign(groupJoinSignedBytes({ groupId, groupKey: groupMemberPublicKey(memberSeed), wallet, x25519PublicKey, mlKem768PublicKey }), memberSeed);
+}
+export function verifyGroupJoin({ groupId, groupKey, wallet = '', x25519PublicKey = null, mlKem768PublicKey = null, signature }) {
+  try {
+    if (!(signature instanceof Uint8Array) || signature.length !== 64 || !(groupKey instanceof Uint8Array) || groupKey.length !== 32) return false;
+    if (ed25519.Point.fromBytes(groupKey).isSmallOrder()) return false;
+    return ed25519.verify(signature, groupJoinSignedBytes({ groupId, groupKey, wallet, x25519PublicKey, mlKem768PublicKey }), groupKey);
+  } catch {
+    return false;
+  }
+}
+
+const GROUP_OWNER_SEAL_DOMAIN = 'PLATHO.GROUP.OWNER.SEAL.V1';
+function groupOwnerSealBytes({ groupId, ownerKey, wallet }) {
+  const walletBytes = utf8(String(wallet ?? '').trim());
+  return concatBytes(utf8(GROUP_OWNER_SEAL_DOMAIN), joinIdBytes(groupId), ownerKey, new Uint8Array([walletBytes.length & 0xff]), walletBytes);
+}
+export function signGroupOwnerSeal({ memberSeed, groupId, wallet }) {
+  assertBytes('memberSeed', memberSeed, GROUP_KEY_BYTES);
+  return ed25519.sign(groupOwnerSealBytes({ groupId, ownerKey: groupMemberPublicKey(memberSeed), wallet }), memberSeed);
+}
+export function verifyGroupOwnerSeal({ groupId, ownerKey, wallet, signature }) {
+  try {
+    if (!(signature instanceof Uint8Array) || signature.length !== 64 || !(ownerKey instanceof Uint8Array) || ownerKey.length !== 32) return false;
+    if (typeof wallet !== 'string' || !wallet.trim() || utf8(wallet.trim()).length > 255) return false;
+    if (ed25519.Point.fromBytes(ownerKey).isSmallOrder()) return false;
+    return ed25519.verify(signature, groupOwnerSealBytes({ groupId, ownerKey, wallet }), ownerKey);
+  } catch {
+    return false;
+  }
 }
 
 export function verifyGroupLaneSignature({ signature, message, publicKey }) {

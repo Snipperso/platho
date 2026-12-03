@@ -90,7 +90,7 @@ describe('AUDIT ROUND 3 — the client', () => {
     expect(serialize).toContain('groupSentAtMs: message.groupSentAtMs ?? null,');
     expect(app).toContain('let groupSyncInFlight = false;');
     expect(fn('async function syncGroupsFromChain')).toContain('if (groupSyncInFlight) return [];');
-    expect(fn('async function deliverPrivateGroupPass')).toContain("flashWalletIdentityStatus(t('group.controlNotDelivered'));");
+    expect(fn('async function deliverPrivateGroupPass')).toContain("flashWalletIdentityStatus(t(failure.late ? 'group.controlLate' : failure.notRemade ? 'group.removalNotRemade' : failure.refused ? 'group.controlRefused' : 'group.controlNotDelivered'));");
     const copy = fn('function copyTextFromContent');
     expect(copy.indexOf('const tokenPreview = groupTokenPreviewText(item);')).toBeLessThan(copy.indexOf('const blocks = Array.isArray(item?.blocks)'));
     expect(app).toContain("onUnreadable: (id) => console.warn('[groups] a stored room cannot be opened under this wallet\\'s key', id),");
@@ -142,13 +142,13 @@ describe('AUDIT ROUND 3 — the client', () => {
     expect(picker).toContain('if (chosen.has(thread)) { chosen.delete(thread); row.classList.remove(\'is-selected\'); }');
     expect(picker).toContain('setActiveActionSubmitEnabled(chosen.size > 0);');
     expect(picker).toContain('for (const thread of chosen) {');
-    expect(picker).toContain('try { await inviteContactToGroup(groupId, thread, { pricedGeneration: invitePricedGeneration }); } catch (error) {');
+    expect(picker).toContain('try { await inviteContactToGroup(groupId, thread, { pricedGeneration: invitePricedGeneration, leaveWriteDown: pricedWriteDowns.has(thread) }); } catch (error) {');
   });
 
   it('AR3-13: a member is named the way this device names that wallet everywhere else', () => {
     expect(fn('function knownNameForWallet')).toContain('resolveWalletChannelDisplay(wallet)?.name ?? null');
     expect(fn('function groupMemberLabel')).toContain('return groupPersonLabel(member?.wallet ?? null, member?.name ?? null, key);');
-    expect(fn('function groupPersonLabel')).toContain('const proven = knownNameForWallet(wallet);');
+    expect(fn('function groupPersonLabel')).toContain('const proven = shared ? provenUsernameForWallet(wallet) : knownNameForWallet(wallet);');
     expect(app).toContain('name.textContent = groupPersonLabel(member.wallet ?? null, member.name ?? null, key);');
   });
 

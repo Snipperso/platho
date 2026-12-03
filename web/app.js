@@ -99,7 +99,7 @@ import {
   lightPublicFeedJson,
   encodePrefsSnapshotChunks,
   mergePrefsSnapshotChunks,
-} from './public-channel-subscriptions.mjs?v=317';
+} from './public-channel-subscriptions.mjs?v=339';
 import {
   createInboundPeerThread,
   createRecipientThread,
@@ -117,7 +117,7 @@ import {
   RECIPIENT_IDENTITY_TYPES,
   threadIdentitySearchText,
   threadIdentityVariants,
-} from './recipient-identities.mjs?v=148';
+} from './recipient-identities.mjs?v=170';
 import {
   MAX_CAPSULE_USEFUL_BYTES,
   SINGLE_CAPSULE_USEFUL_BYTES,
@@ -125,6 +125,9 @@ import {
   splitUtf8ToCapsuleParts,
   encodeReplyBlockContent,
   decodeReplyBlockContent,
+  REPLY_AUTHOR_MAX_BYTES,
+  REPLY_ENTRY_ID_MAX_BYTES,
+  truncateUtf8ToBytes,
   encodeFileBlockContent,
   decodeFileBlockContent,
   encodeProfileBlockContent,
@@ -182,10 +185,10 @@ import {
 import { createAthMasterTonRpcProvider, createAthWalletTonRpcProvider } from './ath-ton-rpc-provider.mjs?v=100';
 import { createProfileRegistryTonRpcProvider } from './profile-registry-ton-rpc-provider.mjs?v=101';
 import { createKeyShardTonRpcProvider } from './key-shard-ton-rpc-provider.mjs?v=47';
-import { createPublicLane } from './public-lane.mjs?v=171';
+import { createPublicLane } from './public-lane.mjs?v=175';
 import { createPublicShardTonRpcProvider, extractStack, readInt } from './public-shard-ton-rpc-provider.mjs?v=46';
-import { publishPublicLane, publishPublicLaneParts, buildPublicPublishWalletMessage, chooseBeaconBucket } from './public-lane-send.mjs?v=151';
-import { squatCushionNanotons, applyShardSurcharge, surchargeExtraNanotons, defaultShardDebtResolver, LANE_PUBLIC, LANE_CONV, LANE_INTRO, LANE_REPORT, LANE_SANCTION, LANE_KEY, LANE_RECOVERY } from './shard-debt.mjs?v=89';
+import { publishPublicLane, publishPublicLaneParts, buildPublicPublishWalletMessage, chooseBeaconBucket } from './public-lane-send.mjs?v=155';
+import { squatCushionNanotons, applyShardSurcharge, surchargeExtraNanotons, defaultShardDebtResolver, LANE_PUBLIC, LANE_CONV, LANE_INTRO, LANE_REPORT, LANE_SANCTION, LANE_KEY, LANE_RECOVERY } from './shard-debt.mjs?v=93';
 import { GROUPS_NAMED_SLOT_COUNT, NOTES_NAMED_SLOT_COUNT, PREFS_CHUNK_COUNT, RECOVERY_MAX_SLOTS } from './shard-discovery.mjs?v=110';
 import { moderationSupported, moderationGateAddress, moderationLedgerTrusted, verdictMinimumCeiling, createModerationLedgerReader, createSanctionCache, createReportQueueReader, buildReportMessage, buildVerdictMessage, readPublicEntry, reportShardPrices, reportAttachValue, walletHashOf, sanctionShardAddressFor, reportEraOf, callGetter, REPORT_REASONS, VERDICT_ACTION, WARNINGS_TO_RESTRICT, SANCTION_RETENTION_SECONDS, MODERATION_GENERATION, sanctionStandingForVerdict, verdictLiveSurchargeNanotons, REPORT_DEPLOY_VALUE } from './moderation.mjs?v=87';
 import { publicShardAddressBytesFor, keyShardAddressBytesFor, rawAddress as rawShardAddress, feeVaultCodeBoc, publicShardCodeCellFor, publicShardDataCellFor } from './shard-address.mjs?v=49';
@@ -196,32 +199,32 @@ import {
   stakeBandVerdict, strandedAtoms, planVaultRestore,
   vaultAddressFor, vaultSnapshot, vaultSupported, FV_ATOMIC_PER_ATH, FV_CUSTODY_TOPUP, FV_STAKE_MAX_ATH,
   FV_STAKE_MIN_ATH, VAULT_LIVE, VAULT_UNKNOWN, VAULT_ABSENT, VAULT_FROZEN,
-} from './vault-account.mjs?v=80';
+} from './vault-account.mjs?v=84';
 import {
   ACCOUNT_FROZEN, ACCOUNT_NONEXIST, ACCOUNT_UNINIT, accountStateRow, cellToBoc, frozenAccountDebtNanotons,
   matchFrozenState, preFreezeStateFromArchive,
-} from './frozen-account.mjs?v=31';
+} from './frozen-account.mjs?v=35';
 import { walletSendFeeNanotons, walletSendPayloadBytesFor, walletSendSizeClassForPayloadBytes, WALLET_SEND_FEE_PER_PART_NANOTONS, WALLET_SEND_FIRST_EXTERNAL_EXTRA_NANOTONS } from './wallet-send-fee.mjs?v=72';
 import { publishKeyShardRegister } from './key-shard-register-send.mjs?v=97';
-import { createIntroLane } from './intro-lane.mjs?v=142';
+import { createIntroLane } from './intro-lane.mjs?v=146';
 import { createIndexedDbDeviceSecretStore } from './device-secret-store.mjs?v=12';
 import { deriveAtRestKeys, openAtRest, sealAtRest, withAtRestLock } from './at-rest-seal.mjs?v=5';
 import { createIntroReceiveHandler } from './intro-receive-handler.mjs?v=34';
 import { createMemoryConvKeyStore, conversationId, conversationSafetyCode, signKeyHex } from './conv-key-store.mjs?v=35';
 import { telegramLaunchSignedFor } from './telegram-launch.mjs?v=2';
-import { WALLET_GRAM_DUST_NANOTONS, WALLET_NFT_PAGE, assetAttributesOf, formatUnits, inlinePictureOf, listedNftCollection, nftCollectionTransferable, rawAccount, readCardBalances, readJettonBalances, readNftItems, readWalletHistoryPages, withoutOwnChange, historyRowsOf, withoutServiceStorage } from './wallet-assets.mjs?v=61';
+import { WALLET_GRAM_DUST_NANOTONS, WALLET_NFT_PAGE, assetAttributesOf, formatUnits, inlinePictureOf, listedNftCollection, nftCollectionTransferable, rawAccount, readCardBalances, readJettonBalances, readNftItems, readWalletHistoryPages, withoutOwnChange, historyRowsOf, withoutServiceStorage } from './wallet-assets.mjs?v=62';
 import { BURN_ADDRESS, BURN_VALUE_NANOTONS, JETTON_TRANSFER_VALUE_NANOTONS, NFT_TRANSFER_VALUE_NANOTONS, TRANSFER_COMMENT_MAX_BYTES, 
   buildJettonTransferBody, buildNftTransferBody, buildTextCommentBody, getMethodStack, nextTransferQueryId, parseUnits, readCollectionRoyalty, readJettonWalletAddress, readNftHolder,
   readNftOwnSaleOn, readNftOwner, readTelemintAuction, stackInteger } from './wallet-transfers.mjs?v=25';
-import { GRAM, SWAP_DEFAULT_SLIPPAGE_BPS, SWAP_SLIPPAGE_CHOICES_BPS, amountInFor, minimumOut, readSwapPool, swapDeadline, swapPair } from './wallet-swap.mjs?v=35';
+import { GRAM, SWAP_DEFAULT_SLIPPAGE_BPS, SWAP_SLIPPAGE_CHOICES_BPS, amountInFor, minimumOut, readSwapPool, swapDeadline, swapPair } from './wallet-swap.mjs?v=36';
 import { DEDUST, STONFI, SWAP_EXCHANGE_NAMES, buildRouteMessage, estimateRoute, quoteRoute, readRoutePool, routeAmountInFor, routeAttachedNanotons, routeLocked,
   routePoolFeeBps, routeRate, swapAsksFrom, swapListedToken, swapRoutes, swapRoutesFrom, routeActivity, routeScore, swapAskEntries, POOL_BUSY_TRADES, POOL_SHALLOW_DEPTH_GRAM, POOL_LIVELY_DEPTH_GRAM, POOL_LIVELY_TRADES, SWAP_NEW_ID,
-  swapTokenIsNew } from './swap-routes.mjs?v=36';
-import { ASSET_PICTURES } from './asset-pictures.mjs?v=14';
+  swapTokenIsNew } from './swap-routes.mjs?v=37';
+import { ASSET_PICTURES } from './asset-pictures.mjs?v=15';
 import { readBalanceAndReserves, readPoolReserves } from './pool-state.mjs?v=5';
 import { GETGEMS_FEE_ADDRESS, NFT_AUCTION_BID_KEEP, NFT_AUCTION_BUYOUT_GAS, NFT_BUY_GAS, NFT_CANCEL_VALUE, NFT_CHANGE_PRICE_VALUE, NFT_COLLECTION_DEEP_PAGES, NFT_COLLECTION_PAGE, NFT_FEE_BASE, NFT_LIST_VALUE, NFT_PINNED_COLLECTIONS, NFT_SALES_MAX, buildListing, buyValue, listingTermsFrom, nftBuyBody, nftCancelBody, nftChangePriceBody, nftIndexOfName, nftItemKeepsReserve, nftItemTopUp, priceSplit, readAuctionFresh, readCollectionNames, readLatestListings, readListingsByIndex, readListingsChanged, readListingsOf, readSaleFresh,
-  readTelemintListings, TELEMINT_NO_END, auctionNextBid, telemintListingOf, telemintNextBid } from './nft-market.mjs?v=54';
-import { approvedNftCollections } from './nft-collections.mjs?v=8';
+  readTelemintListings, TELEMINT_NO_END, auctionNextBid, telemintListingOf, telemintNextBid } from './nft-market.mjs?v=55';
+import { approvedNftCollections } from './nft-collections.mjs?v=9';
 import { PRICE_USDT, formatPrice, formatUsdAmount, priceChart, priceLinePaths, priceSummary, readPriceHistory, swapsPerMonth } from './price-history.mjs?v=16';
 import {
   DEVICE_OTHER_WALLETS_KEY, DEVICE_WALLETS_MAX, cloudFormOf, cloudKeyFor, cloudValueFor, counted, isCloudWalletKey, isSigned, isUntaggedCloudKey, keyringFind,
@@ -230,28 +233,28 @@ import {
 } from './wallet-keyring.mjs?v=7';
 import { createIndexedDbConvKeyStore } from './conv-key-persist.mjs?v=53';
 import { outgoingRecordShard, createRecordShardPlanner, selfRecoveryShardSpace, selfRecoveryShard } from './conv-discovery.mjs?v=111';
-import { publishConvLaneParts, quoteConvVaultMessageNanotons } from './conv-lane-send.mjs?v=143';
+import { publishConvLaneParts, quoteConvVaultMessageNanotons } from './conv-lane-send.mjs?v=147';
 import { RECIPIENT_NOT_ACTIVATED, heldPeerShardSignKey, peerKeysCopiedError, resolvePeerReplyBundle, resolveRecipientBundleByWallet, resolveRecipientByWallet } from './conv-reply-bundle.mjs?v=38';
-import { createConvReadLane } from './conv-lane.mjs?v=145';
-import { createRecordShardLastSeqReader, createRecordShardViewReader, createRecordShardRecordReader, createRecordShardPageReader, confirmConvRecordsLanded, CONV_READ_OPCODES } from './conv-lane-read.mjs?v=129';
-import { createShardMessagesWithSourceReader, createShardStatesRequest, createShardLastTransactionReader, createToncenterRestFetch, toncenterRestOrigin, createAccountHistoryReader, createAccountStateAtReader } from './shard-rpc.mjs?v=76';
+import { createConvReadLane } from './conv-lane.mjs?v=165';
+import { createRecordShardLastSeqReader, createRecordShardViewReader, createRecordShardRecordReader, createRecordShardPageReader, confirmConvRecordsLanded, CONV_READ_OPCODES } from './conv-lane-read.mjs?v=130';
+import { createShardAcceptedMessagesReader, createShardStatesRequest, createShardLastTransactionReader, createToncenterRestFetch, toncenterRestOrigin, createAccountHistoryReader, createAccountStateAtReader } from './shard-rpc.mjs?v=80';
 import { athRequestTopUpNanotons, athTransferTopUpPossible, athWalletRentOwedNanotons, buildAthWalletTopUpMessage, groupEntryLegValues, groupEntryLegsSettledNanotons, groupEntryTopUpNanotons, groupEntryTopUpPossible, parseForwardPrices, parseGasPrices } from './ath-request-reserve.mjs?v=12';
 import { avatarRequestFinalCost, convMessageFinalCost, introFinalCost, publicPostFinalCost, reactionFinalCost, recoveryWriteFinalCost, walletOnceFinalCost, reportFinalCost, walletTransferFeeFinalCost, activationFinalCost } from './publish-final-cost.mjs?v=20';
-import { createGroupRuntime } from './group-runtime.mjs?v=130';
-import { forgetGroupLaneKeys, createGroupReadLane } from './group-lane-read.mjs?v=86';
+import { createGroupRuntime } from './group-runtime.mjs?v=307';
+import { forgetGroupLaneKeys, createGroupReadLane } from './group-lane-read.mjs?v=131';
 import { createGroupRecordStore, createGroupRequestQueue, GROUP_RECORD_DB_NAME, GROUP_REQUEST_DB_NAME, GROUP_REQUEST_STORE_NAME, PUBLIC_GROUP_RECORD_DB_NAME } from './group-record-store.mjs?v=16';
-import { assemblePublicGroupDocuments, createPublicGroupRuntime, publicGroupKeyOfWallet, publicGroupChatUid } from './public-group-runtime.mjs?v=29';
+import { assemblePublicGroupDocuments, createPublicGroupRuntime, publicGroupKeyOfWallet, publicGroupChatUid } from './public-group-runtime.mjs?v=184';
 import {
   ASSET_KIND, COMMUNITY_ACTION, COMMUNITY_POINTER, assetCommunitiesUid, assetRawAddress, communitySpeakerHash, decodeCommunityRow, encodeCommunityRow,
   foldAssetCommunities, officialCommunitiesIn, profileGroupsWithAbout, walletHashHex,
-} from './asset-communities.mjs?v=4';
+} from './asset-communities.mjs?v=30';
 import {
   PUBLIC_GROUP_KIND, encodePublicGroupControl, encodePublicGroupJoinToken, isPublicGroupAdmin, isPublicGroupBanned, isPublicGroupMuted, isPublicGroupOwner,
   parsePublicGroupJoinLink, parsePublicGroupRecord, publicGroupJoinLink, publicGroupMember, publicGroupOwnerKey,
 } from './public-group-protocol.mjs?v=11';
-import { GROUP_SIZE_GROUP, groupCandidatesWaiting, groupOwnerKey, groupOwnerWallet, isGroupOwner, parseGroupRecord, mergeGroupRecordRows, groupsRecoveryEntries, isGroupMuted, isPublicGroupRecoveryEntry, publicGroupRecoveryPointer, groupsRecoveryIsStale, groupsRecoverySecret, currentGroupEpoch } from './group-store.mjs?v=43';
+import { GROUP_SIZE_GROUP, GROUP_MEMBERS_MAX, groupCandidatesWaiting, groupOwnerKey, groupOwnerWallet, isGroupOwner, parseGroupRecord, mergeGroupRecordRows, groupsRecoveryEntries, isGroupMuted, isPublicGroupRecoveryEntry, publicGroupRecoveryPointer, groupsRecoveryIsStale, groupsRecoverySecret, currentGroupEpoch, keepStoredRosterKeys, keepEarlierGenerations, keepStoredPointers } from './group-store.mjs?v=197';
 import { ATH_BURN_NOTIFICATION_OP, ATH_INTERNAL_TRANSFER_OP, BOUNCED_OP, groupEntryPaymentMessages, groupEntryQueryId, groupEntryShares, verifyGroupEntryPayment } from './group-entry-fee.mjs?v=14';
-import { encodeGroupAskToken, encodeGroupInviteToken, groupAskLink, parseGroupAskLink, parseGroupInviteToken, parseGroupJoinToken, GROUP_INVITE_PREFIX, GROUP_JOIN_PREFIX, GROUP_KIND, BIDI_CONTROLS_RE, GROUP_TEXT_MAX_CHARS } from './group-protocol.mjs?v=32';
+import { encodeGroupAskToken, encodeGroupInviteToken, groupAskLink, parseGroupAskLink, parseGroupInviteToken, parseGroupJoinToken, GROUP_INVITE_PREFIX, GROUP_JOIN_PREFIX, GROUP_KIND, BIDI_CONTROLS_RE, GROUP_TEXT_MAX_CHARS, encodeGroupText, groupCapsulePlan } from './group-protocol.mjs?v=58';
 import {
   buildReactMessage, decodePublicReactions, reactionsGetterCall, reactionsShown, createOwnReactionStore,
   PUBLIC_REACTION_GLYPHS, PUBLIC_REACTION_COUNT, PUBLIC_REACTION_PAGE_CAP,
@@ -263,7 +266,7 @@ import { orderThreadsForList } from './thread-list-order.mjs?v=5';
 import { reconcileKeyedRows } from './keyed-rows.mjs?v=3';
 import { epochFromCreatedAtSeconds, CONV_RECV_WINDOW_W, convForwardEpochs, CONV_EPOCH_SECONDS } from './crypto/conv-routing.mjs?v=9';
 import { INTRO_EPOCH_SIGNED_FROM } from './crypto/intro-handshake.mjs?v=8';
-import { publishIntroLane, introCapsuleStealthFields } from './intro-lane-send.mjs?v=142';
+import { publishIntroLane, introCapsuleStealthFields } from './intro-lane-send.mjs?v=146';
 import {
   serializeIntroDirectSend, reviveIntroDirectSend, directSendReachedWallet,
 } from './intro-send-state.mjs?v=6';
@@ -276,7 +279,7 @@ import {
 } from './market-stability-read.mjs?v=3';
 import { publishMarketStabilityBuy } from './market-stability-buy-send.mjs?v=71';
 import { TON_MNEMONIC_WORDLIST } from './ton-mnemonic-wordlist.mjs?v=2';
-import { restoreConvKeysFromRecovery, prepareRecoveryBackup, staleRecoverySlots, recoverySlotForConversation, partitionRecoveryMap, preparePrefsBackup, restorePrefsChunks, prefsChunkSlot, PREFS_CHUNK_PLAINTEXT_MAX, confirmRecoverySlotWrite, confirmRecoverySlotWrites, packGroupsForRecovery, prepareGroupsBackup, restoreGroupsEntries, groupsChunkSlot } from './recovery-lane.mjs?v=141';
+import { restoreConvKeysFromRecovery, prepareRecoveryBackup, staleRecoverySlots, recoverySlotForConversation, partitionRecoveryMap, preparePrefsBackup, restorePrefsChunks, prefsChunkSlot, PREFS_CHUNK_PLAINTEXT_MAX, confirmRecoverySlotWrite, confirmRecoverySlotWrites, packGroupsForRecovery, prepareGroupsBackup, restoreGroupsEntries, groupsChunkSlot } from './recovery-lane.mjs?v=295';
 import { prepareNotesBackup, restoreNotes, notesChunkSlot, NOTES_SLOT_MAX_BLOB_BYTES } from './notes-lane.mjs?v=119';
 import { createRecoveryViewReader, createRecoveryBodyReader } from './recovery-transport.mjs?v=117';
 import {
@@ -338,7 +341,7 @@ import {
   currentLocale,
   applyStaticTranslations,
   I18N_LOCALES,
-} from './i18n.mjs?v=331';
+} from './i18n.mjs?v=353';
 import { createBootSignalField } from './boot-signal-field.mjs?v=16';
 import { cutoverUpdateRequired, generationForEpoch, generationForUnixSeconds, currentEpochUtc, CUTOVER_EPOCH, WRITES_GENERATION } from './cutover-epoch.mjs?v=7';
 import {
@@ -364,7 +367,7 @@ const RESECURE_WINDOW_WAIT_SHOW_MS = 300;
 await refuseWithoutDeviceStorage();
 await holdActiveWindow();
 await resecureStorageIfDue();
-const PLATHO_APP_RUNTIME_VERSION = '1.5.28';
+const PLATHO_APP_RUNTIME_VERSION = '1.5.29';
 
 const PLATHO_APP_BUILD_ID = plathoRunningBuildId();
 
@@ -2764,6 +2767,7 @@ function forgetConversationMapForLock() {
   convReadLaneInstance = null;
   convBucketSeqMarks.clear();
   convGapFloors.clear();
+  convWalkedThrough.clear();
   convDeepWalkPending.clear();
   convDeepWalkShort.clear();
   historyWindowState.clear();
@@ -6440,6 +6444,7 @@ function clearWalletScopedRuntimeState(reason = 'wallet changed') {
   pendingGroupAskPointer = null;
   convBucketSeqMarks.clear();
   convGapFloors.clear();
+  convWalkedThrough.clear();
   chatKeysBackupShortfall = { conv: null, groups: null };
   renderChatKeysBackupWarning();
   convDeepWalkPending.clear();
@@ -7399,10 +7404,19 @@ function threadSelectedIdentityNow(thread) {
   const displayIdentity = primaryThreadIdentity({ displayIdentity: thread?.displayIdentity });
   if (displayIdentity) return displayIdentity;
   if (thread?.localLabel) return null;
+  return threadAutomaticIdentity(thread);
+}
+
+function threadAutomaticIdentity(thread) {
   const variants = threadIdentityVariants(thread);
   return claimedThreadIdentityFromVariants(thread, variants)
     ?? preferredInboundIdentity(variants)
     ?? primaryThreadIdentity(thread);
+}
+
+function threadSharedLabel(thread) {
+  const identity = primaryThreadIdentity({ displayIdentity: thread?.displayIdentity }) ?? threadAutomaticIdentity(thread);
+  return identity ? displayIdentityLabel(identity) : '';
 }
 
 function claimedThreadIdentityFromVariants(thread, variants) {
@@ -8331,6 +8345,7 @@ async function copyGroupAskLink(groupId, record) {
   let link = null;
   const entryFee = record?.entryFee ?? null;
   const ownerWallet = entryFee ? groupOwnerWallet(record) : null;
+  if (entryFee && !ownerWallet) { flashWalletIdentityStatus(t('group.askOwnerUnconfirmed'), 6_000); return; }
   try {
     link = groupAskLink(location.origin, encodeGroupAskToken({
       groupId, wallet, name: record?.name ?? null,
@@ -8651,7 +8666,7 @@ async function leavePublicGroup(groupId, record) {
 async function leaveGroupRoom(groupId, record) {
   const runtime = await ensureGroupRuntime();
   if (!runtime) return;
-  const price = () => groupChainPriceLine(runtime.controlPlan(groupId, GROUP_KIND.LEAVE), groupId, 'daily');
+  const price = () => groupRowsOneTransferLine(runtime.leavePlans(groupId), groupId);
   return runGroupControlDialog({
     title: t('group.leave'),
     hint: () => joinHintSentences(t('group.leaveHint'), price()),
@@ -8659,6 +8674,8 @@ async function leaveGroupRoom(groupId, record) {
     submitLabel: t('group.leave'),
     failure: (error) => (/admin|owner/.test(String(error?.message ?? '')) ? t('group.leaveNeedsAdmin') : null),
     act: async () => {
+      groupRoomsPressed.add(String(groupId));
+      try { await syncGroupsForSend(); } catch (error) { noteTonRpcRateLimit(error); } finally { groupRoomsPressed.delete(String(groupId)); }
       const updated = await runtime.leave(groupId);
       const thread = ensureGroupThread(updated);
       refreshThreadAfterMessageChange(thread);
@@ -9359,7 +9376,8 @@ function restoreDialogFocus(target) {
       : target.dataset?.tradeId ? `.wallet-market-trades [data-trade-id="${CSS.escape(target.dataset.tradeId)}"]`
         : typeof target.dataset?.collection === 'string' ? `.wallet-nft-picker [data-collection="${CSS.escape(target.dataset.collection)}"]`
           : target.dataset?.walletToken ? `.wallet-asset-list [data-wallet-token="${CSS.escape(target.dataset.walletToken)}"]` : '';
-    target = (key && document.querySelector(key)) || target;
+    const names = target.dataset?.senderWallet ? messageStrip?.querySelectorAll(`.message-meta-sender[data-sender-wallet="${CSS.escape(target.dataset.senderWallet)}"]`) : null;
+    target = (names?.length ? names[names.length - 1] : null) || (key && document.querySelector(key)) || target;
   }
   if (!target?.isConnected || target.isContentEditable || target.matches('input, textarea, select')) return;
   if (target.disabled && typeof MutationObserver === 'function') {
@@ -18258,6 +18276,7 @@ async function resolveInboundPeerWalletIdentity(thread, claimedUsername = null) 
     applyThreadDisplayFields(thread);
     syncThreadDisplayToContactStore(thread);
     renderThreads();
+    void renoteGroupJoinTokensOf(thread);
     return true;
   } catch (error) {
     thread.pendingIdentityResolution = false;
@@ -18434,6 +18453,13 @@ function convBucketSeqHighWater(bucketAddress) {
   const held = convBucketSeqMarks.get(bucketAddress) ?? -1;
   const floor = convGapFloors.get(bucketAddress);
   return floor === undefined ? held : Math.min(held, floor);
+}
+
+const convWalkedThrough = new Map();
+function convBucketReadThrough(bucketAddress) {
+  const floored = convBucketSeqHighWater(bucketAddress);
+  const walked = convWalkedThrough.get(bucketAddress);
+  return walked === undefined ? floored : Math.max(floored, Math.min(walked, convBucketSeqMarks.get(bucketAddress) ?? -1));
 }
 
 function hydrateConvGapFloors(store) {
@@ -20162,7 +20188,7 @@ function insertThreadMessage(thread, message) {
   thread.messages.push(message);
   sortThreadMessages(thread);
   if (message?.type === 'in' && typeof message.text === 'string' && message.text.startsWith(GROUP_JOIN_PREFIX)) {
-    void noteGroupJoinFromText(message.text, thread);
+    void noteGroupJoinFromText(message.text, thread, Math.floor(Number(message.createdAtMs ?? 0) / 1000));
   }
   if (message?.type === 'in') {
     const arrivingToken = groupTokenTextOf(message);
@@ -20918,7 +20944,10 @@ async function plantStoredPrivateGroups(runtime) {
   const held = new Set(runtime.list().map((record) => [...record.groupId].map((b) => b.toString(16).padStart(2, '0')).join('')));
   let planted = 0;
   for (const entry of stored) {
-    if (held.has(String(entry.g).toLowerCase())) continue;
+    if (held.has(String(entry.g).toLowerCase())) {
+      if (entry.r && await runtime.takeFromBackup(groupsRecoverySecret(entry)).catch(() => false)) planted += 1;
+      continue;
+    }
     try { await runtime.adopt(groupsRecoverySecret(entry)); planted += 1; } catch (error) { console.warn('[groups] a stored group could not be restored', entry.g, error); }
   }
   if (planted > 0) { renderThreads(); void syncGroupsFromChain(); }
@@ -20946,8 +20975,7 @@ async function buildGroupRuntime() {
     onUnreadable: (id) => console.warn('[groups] a waiting request cannot be opened under this wallet\'s key', id),
   }));
   if (plathoWallet !== wallet) return null;
-  const lane = createGroupReadLane({ readMessagesWithSource: createShardMessagesWithSourceReader({ opcode: CONV_READ_OPCODES, strict: true }), readRecordPage: storedRecordPageReader(),
-    nowSec: chainNowSec });
+  const lane = createGroupReadLane({ readMessagesWithSource: laneMessagesReader() });
   const runtime = createGroupRuntime({
     store,
     requests,
@@ -20982,15 +21010,16 @@ async function buildGroupRuntime() {
         await assertWalletGramAtLeast(need, 'group');
         const wire = prepared.map(({ message: { sizeClass, seq, wireBytes, shard, ...message } }) => message);
         if (plathoWallet !== wallet) throw walletChangedBeforeSigningError();
+        const whole = deploy || wire.length > 1 || route?.whole === true ? { requiredBalance: need } : {};
         result = await sendPlathoWalletTransaction(wallet, { messages: [...(deploy ? [deploy] : []), ...wire] },
-          { transport: globalThis.plathoWalletRpcTransport ?? globalThis.plathoTonRpcTransport, awaitOutcome: true })
+          { transport: globalThis.plathoWalletRpcTransport ?? globalThis.plathoTonRpcTransport, awaitOutcome: true, ...whole })
           .catch((error) => finishGroupPartialSend(wallet, error));
       } catch (error) {
         if (deploy) {
           if (broadcastMayHaveLanded(error)) noteFeeVaultDeployed(wallet.address, route.vaultAddress, route.deployFlight ?? null, { unconfirmed: unconfirmedExternalOf(error) });
           else settleFeeVaultDeployFlight(wallet.address, false, route.deployFlight ?? null);
         }
-        throw forgetUnlandedBroadcast(error);
+        throw forgetUnlandedBroadcast(walletRefusalInAppWords(error));
       }
       if (deploy) noteFeeVaultDeployed(wallet.address, route.vaultAddress, route.deployFlight ?? null, { unconfirmed: unconfirmedExternalOf(result) });
       return result;
@@ -21001,12 +21030,13 @@ async function buildGroupRuntime() {
       return createRecordShardLastSeqReader((call) => transport.runGetMethod({ ...call, cacheTtlMs: 0, priority: 'critical', skipIfRateLimited: false }))(address);
     },
     vaultRouting: convVaultRouting,
-    readMessagesWithSource: createShardMessagesWithSourceReader({ opcode: CONV_READ_OPCODES, strict: true }),
+    readMessagesWithSource: laneMessagesReader(),
     lane,
     readStates: readGroupLaneStates,
     readEntryPayment: readGroupEntryPayment,
     publishValue: CONV_PUBLISH_VALUE,
     onAdmitted: () => { void drainGroupAccessOwed(); },
+    onKeyTaken: ({ groupId, from }) => { void answerFreshGroupKey(groupId, from); },
     sameWallet: sameWalletAddress,
     onError: (where, error) => { if (where === 'persist') noteGroupPersistFailure(); if (!noteTonRpcRateLimit(error)) console.warn('[groups]', where, error); },
   });
@@ -21243,12 +21273,13 @@ function publicGroupChargeNanotonsFor(blocks) {
 }
 
 function publicGroupComposerCostLine(text) {
+  const reply = groupReplyBlockIn(privateReplyDraft);
+  const blocks = [...(reply ? [reply] : []), { type: 'text', text: String(text ?? '').trim() }];
   let plan;
-  try { plan = publicSendPlanFromDocumentBytes(encodeMessageDocumentBlocks(publicGroupDocumentBlocks([{ type: 'text', text: String(text ?? '') }]))); } catch { plan = []; }
+  try { plan = publicSendPlanFromDocumentBytes(encodeMessageDocumentBlocks(publicGroupDocumentBlocks(blocks))); } catch { plan = []; }
   const uid = publicGroupUidOfThread(activeThread());
   return composerCostPrecondition(Math.max(1, plan.length))
-    ?? publicComposerFinalCostLine(plan, uid === null ? null : { kind: 1, postUid: uid },
-      publicGroupChargeFor([{ type: 'text', text: String(text ?? '') }]).nanotons);
+    ?? publicComposerFinalCostLine(plan, uid === null ? null : { kind: 1, postUid: uid }, publicGroupChargeFor(blocks).nanotons);
 }
 
 function publicGroupPriceLine(blocks, room = null, { upTo = false } = {}) {
@@ -21343,7 +21374,7 @@ async function applyPublicGroupMessagesToThread(thread, record, messages, writes
     const sentAtMs = Number(row.createdAt ?? 0) * 1000;
     const message = {
       type: mine ? 'out' : 'in',
-      text: String(row.text ?? ''),
+      ...groupRowContentFields(String(row.text ?? ''), row.replyTo),
       meta: '',
       ...(mine ? {} : { senderLabel: labelOf(row) }),
       groupChainKey: row.key,
@@ -21424,6 +21455,73 @@ function groupMessageSenderKey(message) {
   if (key.startsWith('stream:')) return key.split(':')[1] ?? null;
   const parts = key.split('.');
   return parts.length === 4 ? parts[2] : null;
+}
+
+function groupRowReplyRef(groupChainKey) {
+  const key = String(groupChainKey ?? '');
+  const open = /^stream:([0-9a-f]{64}):([0-9a-f]{32})$/.exec(key);
+  if (open) return `s-${open[1].slice(0, 16)}.${open[2]}`;
+  const sealed = /^(\d{1,10})\.(\d{1,10})\.([0-9a-f]{64})\.(\d{1,12})$/.exec(key);
+  return sealed ? `${sealed[1]}.${sealed[2]}.${sealed[3].slice(0, 16)}.${sealed[4]}` : null;
+}
+
+function messageRowReplyRef(message) {
+  const status = messageStatusKey(message);
+  if (status === 'failed') return null;
+  if (message?.chainEntryId !== undefined && message?.chainEntryId !== null) return String(message.chainEntryId);
+  if (message?.groupChainKey && status !== 'sending') return groupRowReplyRef(message.groupChainKey);
+  return null;
+}
+
+function groupReplyBlockIn(replyTo) {
+  if (!replyTo || typeof replyTo !== 'object') return null;
+  const words = (value) => (typeof value === 'string' ? value : '');
+  const refEntryId = words(replyTo.refEntryId);
+  if (!refEntryId || refEntryId.length > REPLY_ENTRY_ID_MAX_BYTES) return null;
+  try {
+    const reply = decodeReplyBlockContent(encodeReplyBlockContent({ refEntryId, author: words(replyTo.author), snippet: words(replyTo.snippet) }));
+    return reply ? { type: 'reply', ...reply } : null;
+  } catch {
+    return null;
+  }
+}
+
+function privateGroupComposerPlan(text, replyDraft = privateReplyDraft) {
+  const reply = groupReplyBlockIn(replyDraft);
+  const replyTo = reply ? { refEntryId: reply.refEntryId, author: reply.author, snippet: reply.snippet } : null;
+  try {
+    return groupCapsulePlan(encodeGroupText({ text: String(text ?? '').trim(), replyTo, sentAt: chainNowSec() }).length).parts
+      .map((part) => ({ sizeClass: Number(part.sizeClass) }));
+  } catch {
+    return null;
+  }
+}
+
+function groupRowContentFields(text, replyTo) {
+  const reply = groupReplyBlockIn(replyTo);
+  return reply ? { text, blocks: [reply, { type: 'text', text }] } : { text };
+}
+
+const groupMemberWalletsByRecord = new WeakMap();
+
+function groupRowSenderWallet(thread, message) {
+  if (message?.type !== 'in' || !message.groupChainKey || !messageSenderLabel(message)) return null;
+  const open = message.groupPublic?.senderWallet;
+  if (open) return String(open);
+  if (message.groupPayer) return String(message.groupPayer);
+  if (message.groupPayerUnproven === true) return null;
+  const record = groupRuntimeInstance?.get(groupIdOfThread(thread)) ?? null;
+  const key = String(groupMessageSenderKey(message) ?? '').toLowerCase();
+  if (!record || !key) return null;
+  let wallets = groupMemberWalletsByRecord.get(record);
+  if (!wallets) {
+    wallets = new Map();
+    for (const member of record.members ?? []) {
+      if (member?.wallet) wallets.set([...member.groupKey].map((b) => b.toString(16).padStart(2, '0')).join(''), String(member.wallet));
+    }
+    groupMemberWalletsByRecord.set(record, wallets);
+  }
+  return wallets.get(key) ?? null;
 }
 
 function dropGroupMessagesBySenderKey(thread, keys) {
@@ -21606,8 +21704,8 @@ function knownNameForWallet(wallet) {
   try { return resolveWalletChannelDisplay(wallet)?.name ?? null; } catch { return null; }
 }
 
-function groupPersonLabel(wallet, declared, keyHex = null) {
-  const proven = knownNameForWallet(wallet);
+function groupPersonLabel(wallet, declared, keyHex = null, { shared = false } = {}) {
+  const proven = shared ? provenUsernameForWallet(wallet) : knownNameForWallet(wallet);
   if (proven) return proven;
   const name = typeof declared === 'string' ? declared.trim() : '';
   if (name && wallet) return `${name} · ${shortAddress(wallet)}`;
@@ -21616,10 +21714,76 @@ function groupPersonLabel(wallet, declared, keyHex = null) {
   return keyHex ? `${String(keyHex).slice(0, 6)}…` : t('group.someone');
 }
 
-function groupMemberLabel(record, groupKey) {
+function provenUsernameForWallet(wallet) {
+  const raw = rawWalletAddress(wallet) ?? String(wallet ?? '').trim();
+  const verified = raw ? publicChannelProfileCache[channelProfileCacheKey(raw)]?.verifiedUsername : null;
+  return verified ? canonicalUsernameDisplay(verified) : null;
+}
+
+function groupRowSharedAuthor(thread, message) {
+  const key = String(groupMessageSenderKey(message) ?? '').toLowerCase();
+  const groupId = groupIdOfThread(thread);
+  const open = groupId ? (publicGroupRuntimeInstance?.get(groupId) ?? null) : null;
+  const wallet = message?.groupPublic?.senderWallet ?? null;
+  if (open || wallet) {
+    const member = open && /^[0-9a-f]{64}$/.test(key) ? publicGroupMember(open, hexToBytes(key)) : null;
+    return groupPersonLabel(wallet, member?.name ?? open?.known?.[key]?.name ?? null, null, { shared: true });
+  }
+  const record = groupId ? (groupRuntimeInstance?.get(groupId) ?? null) : null;
+  const member = (record?.members ?? []).find((m) => [...m.groupKey].map((b) => b.toString(16).padStart(2, '0')).join('') === key) ?? null;
+  const payer = typeof message?.groupPayer === 'string' && message.groupPayer ? message.groupPayer : null;
+  if (payer && !(member?.wallet && sameWalletAddress(member.wallet, payer))) return groupPersonLabel(payer, null, key || null, { shared: true });
+  if (message?.groupPayerUnproven === true) return groupPersonLabel(null, null, key || null, { shared: true });
+  return groupPersonLabel(member?.wallet ?? null, member?.name ?? null, key || null, { shared: true });
+}
+
+function replyAuthorFitted(label) {
+  const text = String(label ?? '');
+  const bytes = (value) => new TextEncoder().encode(value).length;
+  const at = text.lastIndexOf(' · ');
+  if (bytes(text) <= REPLY_AUTHOR_MAX_BYTES || at <= 0) return text;
+  const tail = text.slice(at);
+  return `${truncateUtf8ToBytes(text.slice(0, at), Math.max(0, REPLY_AUTHOR_MAX_BYTES - bytes(tail) - bytes('…')))}…${tail}`;
+}
+
+function groupMemberLabel(record, groupKey, payer) {
   const key = [...groupKey].map((b) => b.toString(16).padStart(2, '0')).join('');
   const member = (record.members ?? []).find((m) => [...m.groupKey].map((b) => b.toString(16).padStart(2, '0')).join('') === key);
+  if (payer && !(member?.wallet && sameWalletAddress(member.wallet, payer))) return groupPersonLabel(payer, null, key);
+  if (payer === null) return groupPersonLabel(null, null, key);
   return groupPersonLabel(member?.wallet ?? null, member?.name ?? null, key);
+}
+
+const groupRosterLabelledFor = new WeakMap();
+const groupMembersByKey = new WeakMap();
+function relabelGroupRowsByRoster(thread, record) {
+  const members = record?.members;
+  if (!thread || !Array.isArray(members) || !Array.isArray(thread.messages)) return 0;
+  const last = groupRosterLabelledFor.get(thread);
+  if (last && last.members === members && last.count === thread.messages.length) return 0;
+  groupRosterLabelledFor.set(thread, { members, count: thread.messages.length });
+  let byKey = groupMembersByKey.get(members);
+  if (!byKey) {
+    byKey = new Map(members.map((member) => [[...member.groupKey].map((b) => b.toString(16).padStart(2, '0')).join(''), member]));
+    groupMembersByKey.set(members, byKey);
+  }
+  const labels = new Map();
+  let changed = 0;
+  for (const message of thread.messages) {
+    if (message?.type !== 'in' || !message.groupChainKey || typeof message.senderLabel !== 'string') continue;
+    const key = String(groupMessageSenderKey(message) ?? '').toLowerCase();
+    if (!key || message.senderLabel !== `${key.slice(0, 6)}…`) continue;
+    if (message.groupPayer || message.groupPayerUnproven === true) continue;
+    const member = byKey.get(key);
+    if (!member) continue;
+    if (!labels.has(key)) labels.set(key, groupPersonLabel(member.wallet ?? null, member.name ?? null, key));
+    const label = labels.get(key);
+    if (label === message.senderLabel) continue;
+    message.senderLabel = label;
+    updateMessageInEncryptedHistory(thread, message).catch((error) => console.warn('[groups] history', error));
+    changed += 1;
+  }
+  return changed;
 }
 
 function groupOpenedAtMs(record) {
@@ -21699,9 +21863,11 @@ async function applyGroupMessagesToThread(thread, record, messages, writes = nul
     const sentAtSane = Number.isFinite(sentAtMs) && sentAtMs > 0 && sentAtMs <= Date.now() + GROUP_SENT_AT_FUTURE_SLACK_MS;
     const message = {
       type: mine ? 'out' : 'in',
-      text: String(row.payload?.text ?? ''),
+      ...groupRowContentFields(String(row.payload?.text ?? ''), row.payload?.replyTo),
       meta: '',
-      ...(mine ? {} : { senderLabel: groupMemberLabel(record, row.senderGroupKey) }),
+      ...(mine ? {} : { senderLabel: groupMemberLabel(record, row.senderGroupKey, row.payer) }),
+      ...(!mine && row.payer ? { groupPayer: String(row.payer) } : {}),
+      ...(!mine && row.payer === null ? { groupPayerUnproven: true } : {}),
       groupChainKey: chainKey,
       ...localMessageOrderFields(sentAtSane ? sentAtMs : Date.now()),
     };
@@ -21726,19 +21892,27 @@ async function drainGroupAccessOwedUnguarded() {
   if (!runtime || typeof runtime.accessOwed !== 'function') return;
   const session = walletSessionGeneration;
   const live = () => session === walletSessionGeneration && runtime === groupRuntimeInstance;
+  const snapshotted = new Set();
+  const stalled = new Set();
   for (const owed of runtime.accessOwed()) {
     if (!live()) return;
     try {
-      if (!owed.member) { await runtime.noteAccessSent(owed.groupId, owed.groupKey); continue; }
+      if (owed.reinvite === true ? owed.member : !owed.member) { await runtime.noteAccessSent(owed.groupId, owed.groupKey); continue; }
       const tryId = `${owed.groupId}.${owed.groupKeyHex}`;
       if (Date.now() - Number(groupAccessTriedAt.get(tryId) ?? 0) < GROUP_ACCESS_RETRY_MS) continue;
+      if (stalled.has(owed.groupId)) { groupAccessTriedAt.set(tryId, Date.now()); continue; }
       const thread = groupAccessThreadFor(owed);
       if (!thread) { groupAccessTriedAt.set(tryId, Date.now()); continue; }
       try {
         const record = runtime.get(owed.groupId);
-        if (record && groupSelfIsAdmin(record)) await runtime.ensureSnapshot(owed.groupId);
+        if (record && groupSelfIsAdmin(record) && !snapshotted.has(owed.groupId)) {
+          try { await runtime.ensureSnapshot(owed.groupId); } catch (error) { stalled.add(owed.groupId); throw error; }
+          snapshotted.add(owed.groupId);
+        }
         if (!live()) return;
-        const token = encodeGroupInviteToken(runtime.secretFor(owed.groupId, { admitted: true, since: owed.since ?? null }));
+        const token = owed.reinvite === true
+          ? encodeGroupInviteToken(runtime.secretFor(owed.groupId, { for: owed.groupKeyHex, chainAfter: Number.isSafeInteger(owed.chainAfter) ? owed.chainAfter : null }))
+          : encodeGroupInviteToken(runtime.secretFor(owed.groupId, { admitted: true, since: owed.since ?? null }));
         await runtime.noteAccessSent(owed.groupId, owed.groupKey);
         groupAccessTriedAt.delete(tryId);
         await sendGroupTokenMessage(thread, token);
@@ -21748,6 +21922,33 @@ async function drainGroupAccessOwedUnguarded() {
       }
     } catch (error) { console.warn('[groups] access handover', error); }
   }
+}
+
+async function answerFreshGroupKey(groupId, from) {
+  const runtime = groupRuntimeInstance;
+  if (!runtime || typeof from !== 'string' || !from) return;
+  const record = runtime.get(groupId);
+  if (!record || record.leftAt || typeof record.invitedBy !== 'string' || record.letIn === true) return;
+  const thread = groupAccessThreadFor({ wallet: from });
+  if (!thread) return;
+  const answer = runtime.joinTokenFor(String(groupId));
+  if (sameGroupAnswerSent(thread, answer)) return;
+  try { await sendGroupTokenMessage(thread, answer); } catch (error) { console.warn('[groups] the answer to a key taken', error); }
+}
+
+function sameGroupAnswerSent(thread, token) {
+  const now = parseGroupJoinToken(token);
+  if (!now) return false;
+  const messages = Array.isArray(thread?.messages) ? thread.messages : [];
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message?.type !== 'out') continue;
+    const said = parseGroupJoinToken(groupTokenTextOf(message));
+    if (!said || String(said.groupId) !== String(now.groupId)) continue;
+    return Number(said.heldGeneration ?? -1) === Number(now.heldGeneration ?? -1) && (said.heldKey ?? null) === (now.heldKey ?? null)
+      && (said.heldEpoch ?? null) === (now.heldEpoch ?? null) && (said.unjudged ?? []).join(',') === (now.unjudged ?? []).join(',');
+  }
+  return false;
 }
 
 function groupAccessThreadFor(owed) {
@@ -21800,15 +22001,50 @@ async function deliverPrivateGroupPass(pass) {
   const writes = [];
   let added = 0;
   try {
+    const threadId = `${GROUP_THREAD_PREFIX}${bytesToHex(pass.record.groupId)}`;
+    const wasReadOnly = threads.find((item) => item.id === threadId)?.readOnly === true;
     const thread = ensureGroupThread(pass.record);
+    if (thread.readOnly !== wasReadOnly) added += 1;
     const failure = pass.record.lastControlFailure;
     if (failure && Number(failure.at ?? 0) > Number(groupControlFailureShownAt.get(pass.groupId) ?? 0)) {
       groupControlFailureShownAt.set(pass.groupId, Number(failure.at ?? 0));
-      flashWalletIdentityStatus(t('group.controlNotDelivered'));
+      flashWalletIdentityStatus(t(failure.late ? 'group.controlLate' : failure.notRemade ? 'group.removalNotRemade' : failure.refused ? 'group.controlRefused' : 'group.controlNotDelivered'));
     }
-    added = await applyGroupMessagesToThread(thread, pass.record, pass.messages, writes);
+    const refusedChange = pass.record.keyChangeRefused;
+    const refusedKey = `${pass.groupId}:key-change-refused`;
+    if (refusedChange && Number(refusedChange.at ?? 0) > Number(groupControlFailureShownAt.get(refusedKey) ?? 0)
+      && Date.now() / 1000 - Number(refusedChange.at ?? 0) < 86_400
+      && !(refusedChange.own !== true && pass.record.self instanceof Uint8Array && bytesToHex(pass.record.self) === refusedChange.by)) {
+      groupControlFailureShownAt.set(refusedKey, Number(refusedChange.at ?? 0));
+      const by = (pass.record.members ?? []).find((m) => m?.groupKey instanceof Uint8Array && bytesToHex(m.groupKey) === refusedChange.by);
+      const group = pass.record.name || t('group.untitled');
+      flashWalletIdentityStatus(refusedChange.own === true ? t('group.keyChangeRedone', { group })
+        : t('group.keyChangeRefused', { name: groupPersonLabel(by?.wallet ?? null, by?.name ?? null, refusedChange.by), group }), 8000);
+    }
+    const notMine = pass.record.seatNotMine;
+    const notMineKey = `${pass.groupId}:seat-not-mine`;
+    if (notMine && Number(notMine.at ?? 0) > Number(groupControlFailureShownAt.get(notMineKey) ?? 0)) {
+      groupControlFailureShownAt.set(notMineKey, Number(notMine.at ?? 0));
+      flashWalletIdentityStatus(t('group.seatNotYours', { group: pass.record.name || t('group.untitled') }), 8000);
+    }
+    const leftOut = pass.record.keyLeftOut;
+    const leftOutKey = `${pass.groupId}:key-left-out`;
+    if (leftOut && Date.now() / 1000 - Number(leftOut.at ?? 0) > 3_600 && Number(leftOut.at ?? 0) > Number(groupControlFailureShownAt.get(leftOutKey) ?? 0)) {
+      groupControlFailureShownAt.set(leftOutKey, Number(leftOut.at ?? 0));
+      const by = (pass.record.members ?? []).find((m) => m?.groupKey instanceof Uint8Array && bytesToHex(m.groupKey) === leftOut.by);
+      flashWalletIdentityStatus(t('group.leftOutOfKey', {
+        name: groupPersonLabel(by?.wallet ?? null, by?.name ?? null, leftOut.by), group: pass.record.name || t('group.untitled'),
+      }), 8000);
+    }
+    added += await applyGroupMessagesToThread(thread, pass.record, pass.messages, writes);
+    const leavingAt = Object.values(pass.record.leaving ?? {}).map(Number);
+    if (leavingAt.length > 0 && groupSelfIsAdmin(pass.record)
+      && (isGroupOwner(pass.record, pass.record.self) || leavingAt.some((at) => Date.now() / 1000 - at > 86_400))) {
+      void groupRuntimeInstance?.ackLeaves(pass.groupId).catch((error) => { if (!noteTonRpcRateLimit(error)) console.warn('[groups] a leave was not recorded', error); });
+    }
     added += dropGroupMessagesBySenderKey(thread, pass.silencedNow ?? []);
     added += dropGroupMessagesByChainKey(thread, pass.hiddenNow ?? []);
+    added += relabelGroupRowsByRoster(thread, pass.record);
     const readFrom = typeof pass.readFromMs === 'number' && Number.isFinite(pass.readFromMs) ? pass.readFromMs : Infinity;
     const stale = Math.min(Date.now() - GROUP_ECHO_CONFIRM_MS, readFrom);
     for (const message of (pass.ownLaneRead === false ? [] : thread.messages ?? [])) {
@@ -21830,8 +22066,11 @@ async function deliverPublicGroupPass(runtime, pass) {
   const writes = [];
   let added = 0;
   try {
+    const threadId = `${GROUP_THREAD_PREFIX}${bytesToHex(pass.record.groupId)}`;
+    const wasReadOnly = threads.find((item) => item.id === threadId)?.readOnly === true;
     const thread = ensureGroupThread(pass.record);
-    added = await applyPublicGroupMessagesToThread(thread, pass.record, pass.messages, writes);
+    if (thread.readOnly !== wasReadOnly) added += 1;
+    added += await applyPublicGroupMessagesToThread(thread, pass.record, pass.messages, writes);
     if (moderationHideLifted(thread, pass.hidden ?? [])) runtime.rereadChat(pass.groupId).catch((error) => console.warn('[groups] reread', error));
     added += dropHiddenPublicGroupMessages(thread, pass.hidden ?? []);
     added += dropGroupMessagesBySenderKey(thread, pass.bannedNow ?? []);
@@ -21881,15 +22120,24 @@ const groupControlFailureShownAt = new Map();
 async function syncGroupsFromChain() {
   if (groupSyncInFlight) return [];
   groupSyncInFlight = true;
+  const run = syncGroupsFromChainUnguarded();
+  groupSyncRunning = run.catch(() => []);
   try {
-    return await syncGroupsFromChainUnguarded();
+    return await run;
   } finally {
     groupSyncInFlight = false;
+    groupSyncRunning = null;
     void backupGroupsIfNeeded().catch((error) => {
       if (!noteTonRpcRateLimit(error)) console.warn('[groups] recovery backup failed', error);
     });
   }
 }
+let groupSyncRunning = null;
+async function syncGroupsForSend() {
+  if (groupSyncRunning) await groupSyncRunning;
+  return syncGroupsFromChain();
+}
+
 async function syncGroupsFromChainUnguarded() {
   if (historyRestoreReadWindow) await historyRestoreReadWindow;
   let privatePasses = [];
@@ -22076,9 +22324,10 @@ function createRoomPassBook({ quietMs = GROUP_QUIET_PROBE_MS, name = 'rooms' } =
   };
 }
 const privateRoomBook = createRoomPassBook({ name: 'private rooms' });
+const groupRoomsPressed = new Set();
 const publicRoomBook = createRoomPassBook({ name: 'public rooms' });
 function groupRoomsAwake() {
-  const awake = new Set();
+  const awake = new Set(groupRoomsPressed);
   const open = groupIdOfThread({ id: activeThreadId });
   if (open) awake.add(open);
   for (const thread of threads) {
@@ -22232,21 +22481,22 @@ function buildGroupJoinCard(join, mine) {
     const amAdmin = groupSelfIsAdmin(record);
     const joinKey = [...join.groupKey].map((b) => b.toString(16).padStart(2, '0')).join('');
     const isMember = (record.members ?? []).some((m) => [...m.groupKey].map((b) => b.toString(16).padStart(2, '0')).join('') === joinKey);
-    const held = (record.candidates ?? []).find((c) => [...c.groupKey].map((b) => b.toString(16).padStart(2, '0')).join('') === joinKey) ?? null;
-    const note = document.createElement('div');
-    note.className = 'group-invite-note';
-    note.textContent = isMember ? t('group.joinAdmitted') : held?.declined === true ? t('group.candidateDeclined') : t('group.candidateWaiting');
-    card.append(note);
-    if (amAdmin && !isMember) {
+    const bound = groupJoinBoundToThread(join, activeThread());
+    const held = (record.candidates ?? []).find((c) => [...c.groupKey].map((b) => b.toString(16).padStart(2, '0')).join('') === joinKey
+      && Boolean(bound?.wallet) && String(c.wallet ?? '').toLowerCase() === String(bound.wallet).toLowerCase()) ?? null;
+    const status = isMember ? t('group.joinAdmitted') : held?.declined === true ? t('group.candidateDeclined') : (held || !amAdmin) ? t('group.candidateWaiting') : '';
+    if (status) {
+      const note = document.createElement('div');
+      note.className = 'group-invite-note';
+      note.textContent = status;
+      card.append(note);
+    }
+    if (amAdmin && !isMember && held) {
       const admit = document.createElement('button');
       admit.type = 'button';
       admit.className = 'discovery-cta-action group-invite-join';
       admit.textContent = t('group.admit');
-      admit.addEventListener('click', () => {
-        const bound = groupJoinBoundToThread(join, activeThread());
-        if (!bound) { admit.disabled = true; return; }
-        void admitGroupCandidate(String(join.groupId), bound, admit);
-      });
+      admit.addEventListener('click', () => { void admitGroupCandidate(String(join.groupId), held, admit); });
       const actions = document.createElement('div');
       actions.className = 'discovery-cta-actions group-invite-actions';
       actions.append(admit);
@@ -22268,14 +22518,27 @@ function buildGroupJoinCard(join, mine) {
 
 async function noteGroupHandoverFromText(text, thread) {
   const secret = parseGroupInviteToken(text);
-  if (!secret || secret.admitted !== true) return;
+  if (!secret) return;
   if (!thread || isGroupThread(thread) || isSavedMessagesThread(thread)) return;
-  const from = threadPrimaryWalletRaw(thread);
+  const from = threadCounterpartyWalletRaw(thread);
   if (!from) return;
   try {
     const runtime = await ensureGroupRuntime();
     const held = runtime?.get(String(secret.groupId)) ?? null;
     if (!held || held.leftAt) return;
+    if (secret.admitted !== true) {
+      if (typeof held.invitedBy !== 'string' || held.letIn === true) return;
+      const replaced = await runtime.adopt(secret, { from });
+      if (!replaced || replaced === held) return;
+      const seatedNow = replaced.self instanceof Uint8Array && Array.isArray(replaced.members)
+        && replaced.members.some((m) => m?.groupKey instanceof Uint8Array && bytesToHex(m.groupKey) === bytesToHex(replaced.self));
+      const answer = runtime.joinTokenFor(String(secret.groupId));
+      if (!seatedNow && !sameGroupAnswerSent(thread, answer)) {
+        try { await sendGroupTokenMessage(thread, answer); } catch (error) { console.warn('[groups] the answer to a fresh invite', error); }
+      }
+      refreshThreadAfterMessageChange(ensureGroupThread(replaced)); renderThreads(); renderConversation();
+      return;
+    }
     const after = await runtime.adopt(secret, { from });
     if (after && after !== held) { refreshThreadAfterMessageChange(ensureGroupThread(after)); renderThreads(); renderConversation(); }
   } catch (error) {
@@ -22296,7 +22559,7 @@ async function rescanGroupHandovers(runtime) {
   }
 }
 
-async function noteGroupJoinFromText(text, thread = null) {
+async function noteGroupJoinFromText(text, thread = null, tokenAt = 0) {
   const join = parseGroupJoinToken(text);
   if (!join) return;
   const bound = groupJoinBoundToThread(join, thread);
@@ -22305,7 +22568,7 @@ async function noteGroupJoinFromText(text, thread = null) {
     const runtime = await ensureGroupRuntime();
     if (!runtime?.get(String(join.groupId))) return;
     const before = runtime.get(String(join.groupId));
-    const after = await runtime.noteCandidate(String(join.groupId), bound);
+    const after = await runtime.noteCandidate(String(join.groupId), Number(tokenAt) > 0 ? { ...bound, tokenAt: Number(tokenAt) } : bound);
     if (after && after !== before) { refreshThreadAfterMessageChange(ensureGroupThread(after)); renderThreads(); renderConversation(); }
   } catch (error) {
     if (!noteTonRpcRateLimit(error)) console.warn('[groups] join token', error);
@@ -22316,6 +22579,31 @@ function groupChainPriceLine(plan, groupId = null, lane = 'roster') {
   if (!plan) return '';
   const { cost, deposit, hold, parts } = groupCapsulesFinalCost(plan, { groupId, lane });
   return composerCostAndHoldLine({ cost, hold, setup: deposit, parts }).text;
+}
+
+function groupRowsOneTransferLine(rows, groupId = null) {
+  const items = (rows ?? []).filter((row) => row?.plan);
+  if (items.length === 0) return '';
+  if (items.length === 1) return groupChainPriceLine(items[0].plan, groupId, items[0].lane);
+  const { cost, deposit, hold, parts } = groupRowsOneTransferCost(items, groupId);
+  return composerCostAndHoldLine({ cost, setup: deposit, hold, parts }).text;
+}
+function groupRowsOneTransferCost(rows, groupId = null, { afterDeploy = false } = {}) {
+  const items = (rows ?? []).filter((row) => row?.plan);
+  if (items.length === 0) return null;
+  const priced = items.map((row, index) => groupCapsulesFinalCost(row.plan, { groupId, lane: row.lane, ...(afterDeploy || index > 0 ? { afterDeploy: true } : {}) }));
+  if (items.length === 1) return priced[0];
+  const classesOf = (plan) => (plan?.parts?.length ? plan.parts : [{ sizeClass: 1 }]).map((part) => Number(part.sizeClass ?? 1));
+  const classes = items.map((row, index) => [...(index === 0 && priced[0].deposit > 0n ? [1] : []), ...classesOf(row.plan)]);
+  const reserveExtra = classes.reduce((sum, each) => sum + walletSendFeeReserveNanotons(each), 0n) - walletSendFeeReserveNanotons(classes.flat());
+  const once = walletOnceFinalCost({ generation: generationForUnixSeconds(chainNowSec()), prices: composerNetworkPrices() });
+  return {
+    cost: priced.reduce((sum, item) => sum + item.cost, 0n) - once * BigInt(items.length - 1), deposit: priced[0].deposit,
+    hold: priced.reduce((sum, item) => sum + item.hold, 0n) - reserveExtra, parts: priced.reduce((sum, item) => sum + item.parts, 0),
+  };
+}
+function groupRosterRows(rosterPlan) {
+  return rosterPlan ? [{ plan: rosterPlan, lane: 'roster' }] : [];
 }
 
 async function runGroupControlDialog({ title, hint, submitLabel, tone = null, act, failure = null, unprompted = false }) {
@@ -22346,9 +22634,10 @@ async function setGroupMemberAdmin(groupId, member, makeAdmin, button) {
   if (!record) return;
   const hex32 = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
   const target = hex32(member.groupKey);
+  const seatedAdmins = record.admins.filter((a) => record.members.some((m) => hex32(m.groupKey) === hex32(a)));
   const admins = makeAdmin
-    ? [...record.admins, member.groupKey]
-    : record.admins.filter((a) => hex32(a) !== target);
+    ? [...seatedAdmins, member.groupKey]
+    : seatedAdmins.filter((a) => hex32(a) !== target);
   const name = member.name || (member.wallet ? shortAddress(member.wallet) : t('group.someone'));
   const hint = makeAdmin ? t('group.adminGrantHint', { name }) : t('group.adminWithdrawHint', { name });
   const price = () => groupChainPriceLine(runtime.controlPlan(groupId, GROUP_KIND.ADMIN, { admins, owner: groupOwnerKey(record) }), groupId);
@@ -22369,7 +22658,9 @@ async function transferGroupOwnership(groupId, member, button) {
   const runtime = await ensureGroupRuntime();
   if (!runtime) return;
   const name = member.name || (member.wallet ? shortAddress(member.wallet) : t('group.someone'));
-  const price = () => groupChainPriceLine(runtime.controlPlan(groupId, GROUP_KIND.ADMIN, { owner: member.groupKey }), groupId);
+  const price = () => groupRowsOneTransferLine([
+    { plan: runtime.controlPlan(groupId, GROUP_KIND.ADMIN, { owner: member.groupKey }), lane: 'roster' },
+  ], groupId);
   return runGroupControlDialog({
     title: t('group.ownerTransfer'),
     hint: () => joinHintSentences(t('group.ownerTransferHint', { name }), price()),
@@ -22414,29 +22705,69 @@ async function admitGroupCandidate(groupId, candidate, button) {
   try { handoverToken = encodeGroupInviteToken(runtime.secretFor(groupId, { admitted: true })); } catch { handoverToken = null; }
   const price = () => {
     const admitPlan = runtime.controlPlan(groupId, GROUP_KIND.ADMIT, { members: [candidate] });
+    const room = runtime.get(groupId);
+    const keyHex = candidate?.groupKey instanceof Uint8Array ? bytesToHex(candidate.groupKey) : '';
+    const leaving = Boolean(keyHex) && Number(room?.leaving?.[keyHex] ?? 0) > 0 && (room?.members ?? []).some((m) => bytesToHex(m.groupKey) === keyHex);
+    const writeDownPlan = leaving ? runtime.controlPlan(groupId, GROUP_KIND.REMOVE, { leave: true, groupKey: candidate.groupKey }) : null;
     const peer = handoverToken && candidate?.wallet ? recipientThreadFor(candidate.wallet) : null;
-    if (!admitPlan || !peer) return groupChainPriceLine(admitPlan, groupId);
-    const snapshotPlan = runtime.snapshotPlan(groupId) ?? null;
+    if (!admitPlan || (!peer && !writeDownPlan)) return groupChainPriceLine(admitPlan, groupId);
+    const snapshotPlan = peer ? (runtime.snapshotPlan(groupId) ?? null) : null;
     const all = [
-      groupCapsulesFinalCost(admitPlan, { groupId, lane: 'roster' }),
+      ...(writeDownPlan ? [groupCapsulesFinalCost(writeDownPlan, { groupId, lane: 'roster' })] : []),
+      groupCapsulesFinalCost(admitPlan, { groupId, lane: 'roster', ...(writeDownPlan ? { afterDeploy: true } : {}) }),
       ...(snapshotPlan ? [groupCapsulesFinalCost(snapshotPlan, { groupId, lane: 'roster', afterDeploy: true })] : []),
-      groupTokenMessagePrice(peer, handoverToken, { afterDeploy: true }),
+      ...(peer ? [groupTokenMessagePrice(peer, handoverToken, { afterDeploy: true })] : []),
     ];
     return composerCostAndHoldLine({
       cost: all.reduce((sum, item) => sum + item.cost, 0n), setup: all.reduce((most, item) => (item.deposit > most ? item.deposit : most), 0n),
       hold: all.reduce((sum, item) => sum + item.hold, 0n), parts: all.length, upTo: true,
     }).text;
   };
-  const unpaid = runtime.get(groupId)?.entryFee && candidate?.paid !== true ? t('group.admitUnpaid') : '';
+  const priced = Boolean(runtime.get(groupId)?.entryFee);
+  let paidNow = candidate?.paid === true;
+  if (priced && candidate?.groupKey instanceof Uint8Array) {
+    runtime.checkEntryPayment(groupId, candidate.groupKey)
+      .then((paid) => { if (typeof paid === 'boolean' && paid !== paidNow) { paidNow = paid; repaintActiveActionDialogPrices(); } })
+      .catch(() => { });
+  }
+  const unpaid = () => (priced && !paidNow ? t('group.admitUnpaid') : '');
   return runGroupControlDialog({
     title: t('group.admit'),
-    hint: () => joinHintSentences(t('group.admitHint', { name }), unpaid, price()).replace(/\s+/g, ' '),
+    hint: () => joinHintSentences(t('group.admitHint', { name }), unpaid(), price()).replace(/\s+/g, ' '),
     submitLabel: t('group.admit'),
     act: async () => {
+      if (groupSyncRunning) await groupSyncRunning.catch(() => {});
+      const readsBefore = runtime.readsClean(groupId);
+      groupRoomsPressed.add(String(groupId));
+      try { await syncGroupsForSend(); } catch (error) { noteTonRpcRateLimit(error); } finally { groupRoomsPressed.delete(String(groupId)); }
+      if (runtime.readsClean(groupId) === readsBefore) {
+        const error = new Error('the room has not been read since the press');
+        error.code = 'GROUP_ROOM_BEHIND';
+        throw error;
+      }
+      const keyOf = bytesToHex(candidate.groupKey);
+      if (!(runtime.get(groupId)?.candidates ?? []).some((c) => bytesToHex(c.groupKey) === keyOf)) {
+        const error = new Error('the request is no longer waiting');
+        error.code = 'GROUP_REQUEST_GONE';
+        throw error;
+      }
+      if (priced) {
+        const paidAfter = await runtime.checkEntryPayment(groupId, candidate.groupKey).catch(() => null);
+        if (typeof paidAfter === 'boolean' && paidAfter !== paidNow) {
+          paidNow = paidAfter;
+          if (!paidAfter) { const error = new Error('the entry fee is not paid'); error.code = 'GROUP_ENTRY_UNPAID'; throw error; }
+        }
+      }
       const after = await runtime.admit(groupId, [candidate]);
       refreshThreadAfterMessageChange(ensureGroupThread(after));
       renderThreads();
       renderConversation();
+      if (!(after?.members ?? []).some((m) => m?.groupKey instanceof Uint8Array && bytesToHex(m.groupKey) === keyOf)) {
+        const gone = !(runtime.get(groupId)?.candidates ?? []).some((c) => bytesToHex(c.groupKey) === keyOf);
+        const error = new Error(gone ? 'the request was taken back by a leave' : 'a fresh invite was sent instead');
+        error.code = gone ? 'GROUP_REQUEST_GONE' : 'GROUP_REINVITED';
+        throw error;
+      }
       speakToScreenReader(t('group.joinAdmitted'));
     },
   });
@@ -22563,10 +22894,18 @@ async function acceptGroupInvite(secret, button, { pricedGeneration = null } = {
   const held = runtime.get(String(secret.groupId));
   const peerThread = threads.find((item) => item.id === activeThreadId) ?? null;
   if (held && !held.leftAt) {
-    const from = peerThread && !isGroupThread(peerThread) && !isSavedMessagesThread(peerThread) ? threadPrimaryWalletRaw(peerThread) : null;
+    const from = peerThread && !isGroupThread(peerThread) && !isSavedMessagesThread(peerThread) ? threadCounterpartyWalletRaw(peerThread) : null;
     let record = held;
     if (from) {
-      try { record = (await runtime.adopt(secret, { from })) ?? held; } catch (error) { console.warn('[groups] a handed-over key', error); }
+      try { record = (await runtime.adopt(secret, { from, replacePending: true })) ?? held; } catch (error) { console.warn('[groups] a handed-over key', error); }
+    }
+    const unseated = record.self instanceof Uint8Array && Array.isArray(record.members)
+      && !record.members.some((m) => m?.groupKey instanceof Uint8Array && bytesToHex(m.groupKey) === bytesToHex(record.self));
+    if (unseated && secret.admitted !== true && peerThread && !isGroupThread(peerThread) && !isSavedMessagesThread(peerThread) && from && runtime.mayAnswer(String(secret.groupId), from, secret)) {
+      const answer = runtime.joinTokenFor(String(secret.groupId));
+      if (!sameGroupAnswerSent(peerThread, answer)) {
+        try { await sendGroupTokenMessage(peerThread, answer, { pricedGeneration }); } catch (error) { console.warn('[groups] the answer to a new invite', error); }
+      }
     }
     openGroupThread(ensureGroupThread(record));
     return;
@@ -22575,7 +22914,8 @@ async function acceptGroupInvite(secret, button, { pricedGeneration = null } = {
   const answers = Boolean(peerThread) && !isGroupThread(peerThread) && secret.admitted !== true;
   if (button) { button.disabled = true; button.textContent = t('group.inviteJoining'); }
   try {
-    const record = await runtime.adopt(secret);
+    const from = peerThread && !isGroupThread(peerThread) && !isSavedMessagesThread(peerThread) ? threadCounterpartyWalletRaw(peerThread) : null;
+    const record = await runtime.adopt(secret, { from });
     if (answers) await sendGroupTokenMessage(peerThread, runtime.joinTokenFor(String(secret.groupId)), { pricedGeneration });
     const thread = ensureGroupThread(record);
     refreshThreadAfterMessageChange(thread);
@@ -22586,10 +22926,14 @@ async function acceptGroupInvite(secret, button, { pricedGeneration = null } = {
   }
 }
 
-async function inviteContactToGroup(groupId, peerThread, { pricedGeneration = null } = {}) {
+async function inviteContactToGroup(groupId, peerThread, { pricedGeneration = null, leaveWriteDown = true } = {}) {
   const runtime = await ensureGroupRuntime();
   if (!runtime || !peerThread) return;
   if (pricedGenerationMovedAt(pricedGeneration, chainNowSec())) throw pricesMovedError();
+  if (leaveWriteDown) {
+    const written = await runtime.writeDownLeaveOf(groupId, threadPrimaryWalletRaw(peerThread) ?? null);
+    if ((written?.pendingControl ?? []).some((pc) => pc?.ackOf)) await syncGroupsForSend().catch(() => {});
+  }
   await runtime.ensureSnapshot(groupId);
   const secret = runtime.secretFor(groupId);
   await sendGroupTokenMessage(peerThread, encodeGroupInviteToken(secret), { pricedGeneration });
@@ -22608,6 +22952,14 @@ function groupInviteCandidates() {
   );
 }
 
+const groupJoinNamingAsked = new Map();
+function groupJoinNamingDue(threadId) {
+  const held = groupJoinNamingAsked.get(threadId);
+  const nowMs = Date.now();
+  if (held && nowMs - held.at < Math.min(3_600_000, 60_000 * 2 ** held.n)) return false;
+  groupJoinNamingAsked.set(threadId, { at: nowMs, n: held ? held.n + 1 : 0 });
+  return true;
+}
 async function rescanGroupJoinTokens(runtime, groupId) {
   for (const thread of threads) {
     if (isGroupThread(thread) || isSavedMessagesThread(thread)) continue;
@@ -22616,20 +22968,42 @@ async function rescanGroupJoinTokens(runtime, groupId) {
       const join = parseGroupJoinToken(message.text);
       if (!join || String(join.groupId) !== String(groupId)) continue;
       const bound = groupJoinBoundToThread(join, thread);
-      if (!bound) continue;
-      try { await runtime.noteCandidate(groupId, bound); } catch (error) { console.warn('[groups] rescan', error); }
+      if (!bound) {
+        if (isAnonymousPeerThread(thread) && groupJoinNamingDue(thread.id)) queueInboundPeerIdentityResolution(thread);
+        continue;
+      }
+      const tokenAt = Math.floor(Number(message.createdAtMs ?? 0) / 1000);
+      try { await runtime.noteCandidate(groupId, tokenAt > 0 ? { ...bound, tokenAt } : bound); } catch (error) { console.warn('[groups] rescan', error); }
     }
+  }
+}
+
+async function renoteGroupJoinTokensOf(thread) {
+  for (const message of thread?.messages ?? []) {
+    if (message?.type !== 'in' || typeof message.text !== 'string' || !message.text.startsWith(GROUP_JOIN_PREFIX)) continue;
+    await noteGroupJoinFromText(message.text, thread, Math.floor(Number(message.createdAtMs ?? 0) / 1000));
   }
 }
 
 function groupJoinBoundToThread(join, thread) {
   if (!thread || isGroupThread(thread) || isSavedMessagesThread(thread)) return null;
-  const wallet = threadPrimaryWalletRaw(thread) ?? null;
+  const wallet = threadCounterpartyWalletRaw(thread);
   const keyId = thread.convPeerKeyId ?? null;
-  if (!wallet && !keyId) return null;
-  if (join.wallet && wallet && String(join.wallet).toLowerCase() !== String(wallet).toLowerCase()) return null;
+  if (!wallet) return null;
+  if (join.wallet && String(join.wallet).toLowerCase() !== String(wallet).toLowerCase()) return null;
   if (join.keyId && keyId && String(join.keyId) !== String(keyId)) return null;
-  return { ...join, wallet: wallet ?? null, keyId: keyId ?? null };
+  return { ...join, wallet, keyId: keyId ?? null };
+}
+
+function threadCounterpartyWalletRaw(thread) {
+  const primary = threadPrimaryWalletRaw(thread);
+  if (primary) return primary;
+  const wallets = new Set();
+  for (const variant of threadIdentityVariants(thread)) {
+    if (variant?.type !== RECIPIENT_IDENTITY_TYPES.WALLET_ADDRESS) continue;
+    try { wallets.add(rawWalletAddress(variant.value)); } catch { }
+  }
+  return wallets.size === 1 ? [...wallets][0] : null;
 }
 
 function groupSelfIsAdmin(record) {
@@ -22823,7 +23197,12 @@ async function openGroupMembersDialog(groupId) {
 }
 
 async function openGroupInvitePicker(groupId) {
-  const candidates = groupInviteCandidates();
+  if ((groupRuntimeInstance?.get(groupId)?.members?.length ?? 0) >= GROUP_MEMBERS_MAX) {
+    await openActionDialog({ title: t('group.inviteTitle'), hint: t('group.roomFullNoInvite'), submitLabel: t('common.close'), cancellable: true, fields: [] });
+    return;
+  }
+  const seatedWallets = new Set((groupRuntimeInstance?.get(groupId)?.members ?? []).map((m) => String(m.wallet ?? '')).filter(Boolean));
+  const candidates = groupInviteCandidates().filter((thread) => !seatedWallets.has(String(threadPrimaryWalletRaw(thread) ?? '')));
   if (candidates.length === 0) {
     await openActionDialog({ title: t('group.inviteTitle'), hint: t('group.inviteNoContacts'), submitLabel: t('common.close'), cancellable: true, fields: [] });
     return;
@@ -22831,6 +23210,9 @@ async function openGroupInvitePicker(groupId) {
   const list = document.createElement('div');
   list.className = 'share-target-list';
   const chosen = new Set();
+  const roomNow = groupRuntimeInstance?.get(groupId) ?? null;
+  const invitesOut = (roomNow?.pendingInvites ?? []).filter((invite) => Number(invite.at ?? 0) > chainNowSec() - 7 * 86_400).length;
+  const seatsLeft = Math.max(0, GROUP_MEMBERS_MAX - (roomNow?.members?.length ?? 0) - invitesOut);
   for (const thread of candidates) {
     const row = buildShareTargetRow({
       label: thread.name,
@@ -22838,6 +23220,7 @@ async function openGroupInvitePicker(groupId) {
       thread,
       onChoose: () => {
         if (chosen.has(thread)) { chosen.delete(thread); row.classList.remove('is-selected'); }
+        else if (chosen.size >= seatsLeft) { flashWalletIdentityStatus(t('group.roomNearlyFull', { count: seatsLeft })); return; }
         else { chosen.add(thread); row.classList.add('is-selected'); }
         setActiveActionSubmitEnabled(chosen.size > 0);
       },
@@ -22846,7 +23229,7 @@ async function openGroupInvitePicker(groupId) {
   }
   const snapshotPlan = groupRuntimeInstance?.snapshotPlan(groupId) ?? null;
   const baseHint = () => (snapshotPlan
-    ? joinHintSentences(t('group.inviteHint'), t('group.inviteSnapshotNote', { price: groupChainPriceLine(snapshotPlan, groupId, 'roster') }))
+    ? joinHintSentences(t('group.inviteHint'), t('group.inviteSnapshotNote', { price: groupRowsOneTransferLine(groupRosterRows(snapshotPlan), groupId) }))
     : t('group.inviteHint'));
   let inviteToken = null;
   try { inviteToken = encodeGroupInviteToken(groupRuntimeInstance.secretFor(groupId)); }
@@ -22870,11 +23253,19 @@ async function openGroupInvitePicker(groupId) {
     row.append(name);
     summary.append(row);
   }
+  const pricedWriteDowns = new Set();
   const inviteTotalLine = () => {
     if (inviteToken === null) return '';
-    const snapshot = snapshotPlan ? groupCapsulesFinalCost(snapshotPlan, { groupId, lane: 'roster' }) : null;
-    const priced = [...chosen].map((thread, index) => groupTokenMessagePrice(thread, inviteToken, { afterDeploy: snapshot !== null || index > 0 }));
-    const all = snapshot ? [snapshot, ...priced] : priced;
+    pricedWriteDowns.clear();
+    const writeDowns = [...chosen].flatMap((thread) => {
+      const plans = groupRuntimeInstance?.leaveWriteDownPlans(groupId, threadPrimaryWalletRaw(thread) ?? null) ?? [];
+      if (plans.length > 0) pricedWriteDowns.add(thread);
+      return plans;
+    }).filter(Boolean)
+      .map((plan, index) => groupCapsulesFinalCost(plan, { groupId, lane: 'roster', ...(index > 0 ? { afterDeploy: true } : {}) }));
+    const snapshot = snapshotPlan ? groupRowsOneTransferCost(groupRosterRows(snapshotPlan), groupId, { afterDeploy: writeDowns.length > 0 }) : null;
+    const priced = [...chosen].map((thread, index) => groupTokenMessagePrice(thread, inviteToken, { afterDeploy: writeDowns.length > 0 || snapshot !== null || index > 0 }));
+    const all = [...writeDowns, ...(snapshot ? [snapshot] : []), ...priced];
     if (all.length === 0) return '';
     const deposit = all.reduce((most, item) => (item.deposit > most ? item.deposit : most), 0n);
     return composerCostAndHoldLine({
@@ -22892,46 +23283,50 @@ async function openGroupInvitePicker(groupId) {
   });
   if (!confirmed) return;
   const invitePricedGeneration = writeGenerationNow();
+  await syncGroupsForSend().catch(() => {});
   let failed = 0;
+  let refusal = null;
   for (const thread of chosen) {
     // eslint-disable-next-line no-await-in-loop
-    try { await inviteContactToGroup(groupId, thread, { pricedGeneration: invitePricedGeneration }); } catch (error) {
+    try { await inviteContactToGroup(groupId, thread, { pricedGeneration: invitePricedGeneration, leaveWriteDown: pricedWriteDowns.has(thread) }); } catch (error) {
       failed += 1;
       if (!noteTonRpcRateLimit(error)) console.warn('[groups] invite failed', thread?.id, error);
-      if (error?.code === 'PRICES_MOVED') break;
+      if (error?.code === 'PRICES_MOVED' || error?.code === 'GROUP_ROOM_BEHIND') { refusal = error; break; }
     }
   }
-  flashWalletIdentityStatus(failed > 0 ? t('group.inviteSomeFailed') : t('group.inviteDone'));
+  flashWalletIdentityStatus(refusal?.code === 'GROUP_ROOM_BEHIND' ? groupWriteRefusalText(refusal) : failed > 0 ? t('group.inviteSomeFailed') : t('group.inviteDone'));
 }
 
 async function removeGroupMember(groupId, member, button) {
   const runtime = await ensureGroupRuntime();
   if (!runtime) return;
   const plan = runtime.plan(groupId, member.groupKey);
-  const withRekey = groupCapsulesFinalCost(plan.capsules, { groupId, lane: 'roster' });
-  const withoutRekey = groupCapsulesFinalCost(plan.capsulesWithoutRekey, { groupId, lane: 'roster' });
-  const result = await openActionDialog({
-    title: t('group.removeTitle', { name: member.name || t('group.someone') }),
-    hint: t('group.removeHint'),
-    submitLabel: t('group.remove'),
-    fields: [{
-      id: 'cutReading',
-      type: 'checkbox',
-      label: t('group.cutReading'),
-      hint: t('group.cutReadingHint', {
-        cost: formatTonNanotonsUp(withRekey.cost - withoutRekey.cost), hold: formatTonNanotonsUp(withRekey.hold - withoutRekey.hold),
-      }),
-      value: plan.wrappable.length <= GROUP_SIZE_GROUP,
-    }],
-  });
-  if (!result) return;
+  const priceLine = () => {
+    const removal = groupCapsulesFinalCost(plan.capsules, { groupId, lane: 'roster' });
+    const roster = plan.snapshotCapsules
+      ? groupRowsOneTransferCost(groupRosterRows(plan.snapshotCapsules), groupId, { afterDeploy: true })
+      : { cost: removal.cost - removal.cost, deposit: removal.deposit - removal.deposit, hold: removal.hold - removal.hold, parts: 0 };
+    const second = removal.cost + removal.deposit + roster.hold;
+    const hold = removal.hold > second ? removal.hold : second;
+    return composerCostAndHoldLine({ cost: removal.cost + roster.cost, hold, setup: removal.deposit, parts: removal.parts + roster.parts }).text;
+  };
   return runGroupControlDialog({
     title: t('group.removeTitle', { name: member.name || t('group.someone') }),
-    hint: () => joinHintSentences(t(result.cutReading === true ? 'group.removeConfirmCut' : 'group.removeConfirmKeep'),
-      groupChainPriceLine(result.cutReading === true ? plan.capsules : plan.capsulesWithoutRekey, groupId, 'roster')),
+    hint: () => joinHintSentences(t('group.removeConfirmCut'), priceLine()),
     tone: 'error',
     submitLabel: t('group.remove'),
-    act: () => runtime.remove(groupId, member.groupKey, { cutReading: result.cutReading === true }),
+    act: async () => {
+      if (groupSyncRunning) await groupSyncRunning.catch(() => {});
+      const readsBefore = runtime.readsClean(groupId);
+      groupRoomsPressed.add(String(groupId));
+      try { await syncGroupsForSend(); } catch (error) { noteTonRpcRateLimit(error); } finally { groupRoomsPressed.delete(String(groupId)); }
+      if (runtime.readsClean(groupId) === readsBefore) {
+        const error = new Error('the room has not been read since the press');
+        error.code = 'GROUP_ROOM_BEHIND';
+        throw error;
+      }
+      return runtime.remove(groupId, member.groupKey);
+    },
   });
 }
 
@@ -22991,19 +23386,20 @@ async function openCreateGroupDialog(kind = 'private') {
   }
 }
 
-function restoreUnsentGroupText(threadId, text) {
+function restoreUnsentGroupText(threadId, text, reply = null) {
   const stash = privateComposerDraftsByThread.get(threadId) ?? null;
   const kept = String(stash?.text ?? '');
   privateComposerDraftsByThread.set(threadId, {
     text: kept.trim() ? `${text}\n${kept}` : text,
     images: stash?.images ?? [],
     files: stash?.files ?? [],
-    reply: stash?.reply ?? null,
+    reply: stash?.reply ?? reply ?? null,
     share: stash?.share ?? null,
   });
 }
 
 async function sendGroupMessageFromComposer(thread, text) {
+  const pressedReply = privateReplyDraft;
   const groupId = groupIdOfThread(thread);
   if (!groupId) return;
   const publicRuntime = await ensurePublicGroupRuntime();
@@ -23027,9 +23423,12 @@ async function sendGroupMessageFromComposer(thread, text) {
     }
     return;
   }
+  const replyDraft = pressedReply ? { ...pressedReply } : null;
+  const replyBlock = groupReplyBlockIn(replyDraft);
+  const replyTo = replyBlock ? { refEntryId: replyBlock.refEntryId, author: replyBlock.author, snippet: replyBlock.snippet } : null;
   const echo = {
     type: 'out',
-    text,
+    ...groupRowContentFields(text, replyTo),
     meta: 'sending',
     groupSentAtMs: Date.now(),
     pressedThisSession: true,
@@ -23041,7 +23440,19 @@ async function sendGroupMessageFromComposer(thread, text) {
   ownSendPendingRender = true;
   insertThreadMessage(thread, echo);
   persistMessageToEncryptedHistory(thread, echo).catch((error) => console.warn('[groups] history', error));
-  messageInput.value = '';
+  if (composerDraftThreadId === thread.id) {
+    messageInput.value = '';
+    if (pressedReply && privateReplyDraft === pressedReply) setPrivateReplyDraft(null);
+  } else {
+    const stash = privateComposerDraftsByThread.get(thread.id);
+    if (stash) {
+      privateComposerDraftsByThread.set(thread.id, {
+        ...stash,
+        text: String(stash.text ?? '').trim() === String(text ?? '').trim() ? '' : stash.text,
+        reply: pressedReply && stash.reply === pressedReply ? null : stash.reply,
+      });
+    }
+  }
   refreshThreadAfterMessageChange(thread);
   focusComposerField(messageInput);
   renderThreads();
@@ -23054,7 +23465,7 @@ async function sendGroupMessageFromComposer(thread, text) {
         echo.groupPublic = { senderWallet: rawWalletAddress(plathoWallet?.address), coords: null };
         await updateMessageInEncryptedHistory(thread, echo).catch((error) => console.warn('[groups] history', error));
       };
-      const sent = await publicRuntime.say(groupId, text, { onSealed: stampEcho });
+      const sent = await publicRuntime.say(groupId, text, { replyTo, onSealed: stampEcho });
       echo.groupChainKey = sent.key;
       echo.groupPublic = { senderWallet: rawWalletAddress(plathoWallet?.address), coords: null };
       updateMessageInEncryptedHistory(thread, echo).catch((error) => console.warn('[groups] history', error));
@@ -23066,7 +23477,12 @@ async function sendGroupMessageFromComposer(thread, text) {
         echo.groupChainKey = keyOf(sealed, sealed.self);
         await updateMessageInEncryptedHistory(thread, echo).catch((error) => console.warn('[groups] history', error));
       };
-      const sent = await runtime.say(groupId, text, { onSealed: stampEcho });
+      const heldNow = runtime.get(groupId);
+      const unseated = heldNow?.self instanceof Uint8Array && Array.isArray(heldNow.members)
+        && !heldNow.members.some((m) => m?.groupKey instanceof Uint8Array && bytesToHex(m.groupKey) === bytesToHex(heldNow.self));
+      const waitsOnPass = (heldNow?.epochs ?? []).some((e) => e?.speculative === true) || (heldNow?.lostRetry ?? []).some((e) => Number(e?.[2] ?? 0) > 0);
+      if (heldNow && (Number(heldNow.rosterCursor ?? 0) < Math.floor(chainNowSec() / 86_400) || unseated || waitsOnPass)) await syncGroupsForSend().catch(() => {});
+      const sent = await runtime.say(groupId, text, { replyTo, onSealed: stampEcho });
       echo.groupChainKey = keyOf(sent, sent.record?.self);
       updateMessageInEncryptedHistory(thread, echo).catch((error) => console.warn('[groups] history', error));
       const live = sameWalletSessionAsPress(session, pressWallet);
@@ -23081,21 +23497,25 @@ async function sendGroupMessageFromComposer(thread, text) {
     const live = session === walletSessionGeneration ? thread : (threads.find((item) => item?.id === thread.id) ?? null);
     if (Array.isArray(live?.messages)) {
       live.messages = live.messages.filter((item) => item !== echo && !(echo.localHistoryId && item?.localHistoryId === echo.localHistoryId));
+      refreshThreadAfterMessageChange(live);
     }
     void forgetMessageFromHistory(echo);
     if (composerDraftThreadId === thread.id) {
       const current = String(messageInput.value ?? '');
       messageInput.value = current.trim() && current !== text ? `${text}\n\n${current}` : text;
-    } else restoreUnsentGroupText(thread.id, text);
+      if (replyDraft && !privateReplyDraft) setPrivateReplyDraft(replyDraft);
+    } else restoreUnsentGroupText(thread.id, text, replyDraft);
     if (!noteTonRpcRateLimit(error)) console.warn('[groups] send failed', error);
     if (error?.code === 'PRICES_MOVED') {
       announceComposerPricesMoved(privateComposerCostStatus);
     } else if (privateComposerCostStatus) {
-      privateComposerCostStatus.textContent = error?.code === 'PLATHO_WALLET_GRAM_REQUIRED'
+      holdStatusText(privateComposerCostStatus, error?.code === 'PLATHO_WALLET_GRAM_REQUIRED'
         ? (error.message ?? t('errors.walletNeedsGram'))
         : error?.code === 'CONV_VAULT_FROZEN' ? t('send.vaultFrozen')
-        : t('group.sendFailed');
-      privateComposerCostStatus.dataset.state = 'short';
+        : error?.code === 'GROUP_ROOM_BEHIND' ? t('group.roomCatchingUp')
+        : error?.code === 'GROUP_NOT_LET_IN' ? t('group.notLetInYet')
+        : error?.code === 'PLATHO_WALLET_BALANCE_UNREAD' ? t('wallet.balanceUnreadNothingSent')
+        : t('group.sendFailed'), { scope: thread.id });
       speakToScreenReader(privateComposerCostStatus.textContent);
     }
   } finally {
@@ -23105,20 +23525,14 @@ async function sendGroupMessageFromComposer(thread, text) {
   renderConversation();
 }
 
-function storedRecordPageReader() {
-  return createRecordShardPageReader((call) => {
-    const transport = globalThis.plathoTonRpcTransport;
-    if (typeof transport?.runGetMethod !== 'function') throw new Error('no transport to read the shard\'s records from');
-    return transport.runGetMethod({ ...call, cacheTtlMs: 0 });
-  });
+function laneMessagesReader() {
+  return createShardAcceptedMessagesReader({ opcode: CONV_READ_OPCODES, strict: true });
 }
 
 function convReadLane() {
   if (!convReadLaneInstance) {
     convReadLaneInstance = createConvReadLane({
-      readRecordPage: storedRecordPageReader(),
-      nowSec: chainNowSec,
-      readMessagesWithSource: createShardMessagesWithSourceReader({ opcode: CONV_READ_OPCODES, strict: true }),
+      readMessagesWithSource: laneMessagesReader(),
       markLimit: CONV_READ_MARK_LIMIT,
     });
   }
@@ -23308,6 +23722,7 @@ async function syncConvCapsulesFromShards(options = {}) {
     const gapsOpened = new Map();
     const gapsClosed = new Set();
     const bucketTransient = new Set();
+    const gapSafeSeq = new Map();
     let peerSignKey = signKeyHex(store.getConversation(selfKeyId, peerKeyId)?.peerSignPublicKey);
     let deepWalkCameShort = false;
     let seqSkipped = 0;
@@ -23321,7 +23736,7 @@ async function syncConvCapsulesFromShards(options = {}) {
           kRoot, selfKeyId, peerKeyId, epochNow, windowW: plan.windowW, shards, states: shardStates,
           bindBucket: true,
           nowSec: chainNowSec(),
-          knownSeqOf: deepWalk ? () => 0 : convBucketSeqHighWater,
+          knownSeqOf: forceFull ? () => 0 : convBucketReadThrough,
           fullWalk: deepWalk,
           onShardFailed: (address, error) => {
             convClean = false; allClean = false;
@@ -23330,7 +23745,8 @@ async function syncConvCapsulesFromShards(options = {}) {
           },
           onShardGap: (address, info) => {
             convClean = false; allClean = false;
-            bucketBlocked.add(address);
+            const safe = Number(info?.safeSeq);
+            gapSafeSeq.set(address, Number.isFinite(safe) && info?.safeSeq !== null ? safe : -1);
             convDeepWalkPending.add(convKey);
             if (!gapsOpened.has(address)) gapsOpened.set(address, convBucketSeqHighWater(address));
             if (deepWalk) deepWalkCameShort = true;
@@ -23348,7 +23764,7 @@ async function syncConvCapsulesFromShards(options = {}) {
         const bucket = String(found.address ?? '');
         const foundSeq = Number(found.seq);
         const seqUsable = bucket !== '' && Number.isFinite(foundSeq);
-        if (!forceFull && seqUsable && foundSeq <= convBucketSeqHighWater(bucket)) { seqSkipped += 1; continue; }
+        if (!forceFull && seqUsable && foundSeq <= convBucketReadThrough(bucket)) { seqSkipped += 1; continue; }
         let opened;
         try {
           const openOptions = ownCopies
@@ -23402,10 +23818,12 @@ async function syncConvCapsulesFromShards(options = {}) {
     for (const [bucket, seq] of bucketMaxSeq) {
       if (bucketBlocked.has(bucket)) continue;
       const floor = heldFloor.get(bucket);
-      const capped = floor === undefined ? seq : Math.min(seq, floor - 1);
+      let capped = floor === undefined ? seq : Math.min(seq, floor - 1);
+      if (gapSafeSeq.has(bucket)) capped = Math.min(capped, gapSafeSeq.get(bucket));
       if (capped >= 0) advanceConvBucketSeqHighWater(bucket, capped);
+      if (gapSafeSeq.has(bucket) && capped >= 0) convWalkedThrough.set(bucket, Math.max(convWalkedThrough.get(bucket) ?? -1, capped));
     }
-    for (const bucket of bucketBlocked) lane.forgetShard(bucket);
+    for (const bucket of bucketTransient) lane.forgetShard(bucket, { keepCursor: true });
     if (deepWalk && deepWalkCameShort) noteConvDeepWalkShort(convKey);
     for (const [address, floor] of gapsOpened) {
       const held = convGapFloors.get(address);
@@ -23430,7 +23848,7 @@ async function syncConvCapsulesFromShards(options = {}) {
   }
   try { await store.flush?.(); } catch (error) { console.warn('[conv] the scan cursors could not be written; the next pass writes them', error); }
   if (tornDown()) return privateSyncResult({ ok: false, reason: 'torn_down', scanComplete: false });
-  if (allClean && !rateLimited && shardStates !== null && historyKeptSince(historyFailuresAtStart)) {
+  if (!rateLimited && shardStates !== null && historyKeptSince(historyFailuresAtStart)) {
     persistLaneMarksSoon(CONV_LANE_MARKS_RECORD, convReadLaneInstance,
       new Set(allPlans.flatMap((plan) => plan.rootShards.flatMap((root) => root.shards.map((shard) => shard.addrKey ?? publicAddrKey(shard.address))))), epochNow);
   }
@@ -23662,6 +24080,8 @@ function serializeMessageForHistory(message) {
     groupRowId: message.groupChainKey ? groupRowIdOf(message.groupChainKey) : null,
     groupSentAtMs: message.groupSentAtMs ?? null,
     senderLabel: typeof message.senderLabel === 'string' ? message.senderLabel : null,
+    ...(typeof message.groupPayer === 'string' && message.groupPayer ? { groupPayer: message.groupPayer } : {}),
+    ...(message.groupPayerUnproven === true ? { groupPayerUnproven: true } : {}),
     groupPublic: safeJsonClone(message.groupPublic) ?? null,
     attachment: message.attachment ?? null,
     profileVersion: message.profileVersion ?? 0,
@@ -24326,7 +24746,11 @@ async function restoreGroupsFromRecoveryIfFresh(ledger = undefined) {
     if (runtime) {
       const held = new Set(runtime.list().map((record) => [...record.groupId].map((b) => b.toString(16).padStart(2, '0')).join('')));
       for (const entry of privateEntries) {
-        if (held.has(String(entry.g).toLowerCase())) continue;
+        if (held.has(String(entry.g).toLowerCase())) {
+          // eslint-disable-next-line no-await-in-loop
+          if (entry.r && await runtime.takeFromBackup(groupsRecoverySecret(entry)).catch(() => false)) planted += 1;
+          continue;
+        }
         try {
           // eslint-disable-next-line no-await-in-loop
           await runtime.adopt(groupsRecoverySecret(entry));
@@ -24371,10 +24795,16 @@ async function backupGroupsIfNeeded() {
   const today = Math.floor(Date.now() / 1000 / 86_400);
   const current = () => {
     const stored = groupsRecoveryStored ?? [];
-    const entries = [
+    const notLetInHere = new Set((groupRuntimeInstance?.list() ?? []).filter((record) => (!record.leftAt && typeof record.invitedBy === 'string'
+      && record.letIn !== true) || (record.leftAt && record.self instanceof Uint8Array
+      && (record.members ?? []).some((m) => m?.groupKey instanceof Uint8Array && bytesToHex(m.groupKey) === bytesToHex(record.self))
+      && !(Number(record.leaving?.[bytesToHex(record.self)] ?? 0) > 0) && !(Number(record.goneAt?.[bytesToHex(record.self)] ?? 0) >= Number(record.leftAt))))
+      .map((record) => bytesToHex(record.groupId)));
+    const entries = keepStoredPointers(keepEarlierGenerations(keepStoredRosterKeys([
       ...(groupRuntimeInstance ? groupsRecoveryEntries(groupRuntimeInstance.list(), []) : stored.filter((entry) => !isPublicGroupRecoveryEntry(entry))),
+      ...(groupRuntimeInstance ? stored.filter((entry) => !isPublicGroupRecoveryEntry(entry) && notLetInHere.has(String(entry.g).toLowerCase())) : []),
       ...(publicGroupRuntimeInstance ? groupsRecoveryEntries([], publicGroupRuntimeInstance.list()) : stored.filter(isPublicGroupRecoveryEntry)),
-    ];
+    ], stored), stored, groupRuntimeInstance?.list() ?? [], today), stored, today);
     const comparable = entries.filter((entry) => !groupsRecoveryOverflowIds.has(String(entry.g).toLowerCase()));
     return { entries, stale: groupsRecoveryIsStale(comparable, groupsRecoveryStored, today) };
   };
@@ -26562,6 +26992,7 @@ function refusalError(code, message) {
 function refusalTextFor(error) {
   if (error?.code === 'PLATHO_NODE_ANSWER_REFUSED') return t('errors.nodeAnswerRefused');
   if (error?.code === 'PLATHO_LEDGER_UNKNOWN') return t('moderation.ledgerUnknown');
+  if (error?.code === 'PLATHO_WALLET_BALANCE_UNREAD') return t('wallet.balanceUnreadNothingSent');
   if (error?.code === 'RATE_LIMITED' || error?.code === 'QUEUE_TIMEOUT'
     || /rate limit|backoff active|timed out|failed to fetch|fetch failed|networkerror|network error|load failed|http (429|5\d\d)\b/i.test(String(error?.message ?? ''))) {
     return t('errors.networkNotNow');
@@ -26610,7 +27041,7 @@ function canEditPrivateComposerDraft(thread = activeThread()) {
 function privateSendBlockReason(thread = activeThread(), options = {}) {
   if (!thread) return t('chat.choosePrivateChat');
   if (groupSelfIsBanned(thread)) return t('composer.bannedInGroup');
-  if (thread.readOnly === true) return t('chat.readOnlyChannel');
+  if (thread.readOnly === true) return thread.groupLane === 'private' ? t('group.notInRoom') : t('chat.readOnlyChannel');
   if (groupSelfIsMuted(thread)) return t('composer.mutedInGroup');
   if (!plathoWallet) return walletNeededReason();
   if (pendingServiceWorkerAppShellReload === true) return t('common.updateReadyReload');
@@ -27742,7 +28173,7 @@ function refreshComposerCostStatus() {
       : isRealSavedThread(activeThread())
       ? selfNotesComposerCostLine()
       : composerCostPrecondition(Math.max(1, privatePlan.length), { ignoreTonRpcLimit: true })
-        ?? privateComposerFinalCostLine(activeThread(), privatePlan);
+        ?? privateComposerFinalCostLine(activeThread(), (isGroupThread(activeThread()) && privateGroupComposerPlan(messageInput?.value ?? '')) || privatePlan);
     if (!statusHeld(privateComposerCostStatus, activeThreadId)) paintComposerCostLine(privateComposerCostStatus, status);
   }
   refreshPrivateSendButtonState();
@@ -28959,7 +29390,7 @@ async function recompressImageAttachment(kind) {
 function privateComposerPlaceholder({ readOnly = false, group = false, muted = false, banned = false } = {}) {
   if (!plathoWallet) return walletNeededReason();
   if (banned) return t('composer.bannedInGroup');
-  if (readOnly) return t('composer.readOnlyChannel');
+  if (readOnly) return group === 'private' ? t('group.notInRoom') : t('composer.readOnlyChannel');
   if (muted) return t('composer.mutedInGroup');
   if (group === 'public') return t('composer.publicGroupMessage');
   if (group) return t('composer.privateGroupMessage');
@@ -30307,7 +30738,7 @@ function privateMessageRenderSignature(message, showMeta = true, groupStart = fa
     message?.type ?? '',
     messageMetaLine(message),
     messageStatusKey(message),
-    message?.chainEntryId ?? '',
+    messageRowReplyRef(message) ?? '',
     message === conversationOpenFirstUnreadRef ? 'fu' : '',
     showMeta ? 'meta' : 'nometa',
     groupStart ? 'open' : 'cont',
@@ -30381,10 +30812,11 @@ function buildEmptyConversationNode(thread) {
   const title = document.createElement('h3');
   title.textContent = t('chat.emptyTitle');
   const hint = document.createElement('p');
-  hint.textContent = saved ? t('chat.emptyNotesHint') : t('chat.emptyHint');
+  const gone = thread?.readOnly === true && thread?.groupLane === 'private';
+  hint.textContent = gone ? t('group.notInRoom') : saved ? t('chat.emptyNotesHint') : t('chat.emptyHint');
   const chips = document.createElement('div');
   chips.className = 'conversation-empty-chips';
-  const openers = saved ? [t('chat.emptyChipNote')] : [t('chat.emptyChipHello'), t('chat.emptyChipHow'), t('chat.emptyChipMinute')];
+  const openers = gone ? [] : saved ? [t('chat.emptyChipNote')] : [t('chat.emptyChipHello'), t('chat.emptyChipHow'), t('chat.emptyChipMinute')];
   for (const text of openers) {
     const chip = document.createElement('button');
     chip.type = 'button';
@@ -30562,7 +30994,7 @@ function renderConversation() {
   const surfaceNewRows = conversationSurfacedThreadId === thread.id;
   conversationSurfacedThreadId = thread.id;
   let surfacingRows = 0;
-  const buildMessageRow = (message, showMeta, groupStart) => {
+  const buildMessageRow = (message, showMeta, groupStart, senderWallet = null) => {
     const row = document.createElement('div');
     row.className = `message ${message.type}`;
     if (groupStart) row.dataset.groupStart = 'true';
@@ -30571,7 +31003,8 @@ function renderConversation() {
     } else if (!conversationSurfacedMessages.has(message)) {
       conversationSurfacedMessages.set(message, { at: -1e9, delay: 0 });
     }
-    if (message.chainEntryId !== undefined && message.chainEntryId !== null && messageStatusKey(message) !== 'failed') row.dataset.entryId = String(message.chainEntryId);
+    const replyRef = messageRowReplyRef(message);
+    if (replyRef !== null) row.dataset.entryId = replyRef;
     rememberMessageForRow(row, message);
     if (message === conversationOpenFirstUnreadRef) row.dataset.firstUnread = 'true';
     const bubble = document.createElement('div');
@@ -30662,14 +31095,26 @@ function renderConversation() {
     if (metaText && showMeta) {
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      meta.textContent = metaText;
+      const senderLabel = senderWallet ? messageSenderLabel(message) : '';
+      if (senderLabel && metaText.startsWith(senderLabel)) {
+        const sender = document.createElement('button');
+        sender.type = 'button';
+        sender.className = 'message-meta-sender';
+        sender.dataset.senderWallet = senderWallet;
+        sender.textContent = senderLabel;
+        sender.title = t('profileCard.open');
+        sender.addEventListener('click', () => { openProfileCardDialog({ wallet: senderWallet }).catch((error) => console.error(error)); });
+        meta.append(sender, document.createTextNode(metaText.slice(senderLabel.length)));
+      } else {
+        meta.textContent = metaText;
+      }
       row.append(bubble, meta);
     } else {
       row.append(bubble);
     }
     if (manualActions?.classList?.contains('row-note-delete-button')) rowActionsCluster(row).append(manualActions);
     else if (manualActions) row.append(manualActions);
-    appendRowReplyButton(row, beginPrivateReplyForRow);
+    if (!isReadOnly) appendRowReplyButton(row, beginPrivateReplyForRow);
     appendRowCopyButton(row, copyTextFromContent(message));
     appendGroupRowReportButton(row, message);
     appendGroupRowHideButton(row, message, thread);
@@ -30702,6 +31147,7 @@ function renderConversation() {
     if (next === conversationOpenFirstUnreadRef) return true;
     if (messageDayKey(messageCreatedAtMs(next)) !== messageDayKey(messageCreatedAtMs(message))) return true;
     if (next.type !== message.type) return true;
+    if (String(groupMessageSenderKey(next) ?? '') !== String(groupMessageSenderKey(message) ?? '')) return true;
     return messageMetaLine(next) !== messageMetaLine(message);
   });
   for (const [messageIndex, message] of messages.entries()) {
@@ -30725,10 +31171,11 @@ function renderConversation() {
       });
     }
     const groupStart = messageIndex === 0 || showMetaFor[messageIndex - 1] === true;
+    const senderWallet = showMeta ? groupRowSenderWallet(thread, message) : null;
     stripEntries.push({
       key: privateMessageRowKey(message),
-      sig: privateMessageRenderSignature(message, showMeta, groupStart),
-      build: () => buildMessageRow(message, showMeta, groupStart),
+      sig: `${privateMessageRenderSignature(message, showMeta, groupStart)}|${senderWallet ?? ''}|${isReadOnly ? 'ro' : ''}`,
+      build: () => buildMessageRow(message, showMeta, groupStart, senderWallet),
       adopt: (row) => rememberMessageForRow(row, message),
     });
   }
@@ -30965,7 +31412,7 @@ function swipeRowAtPoint(container, rowSelector, target, clientY) {
   return null;
 }
 
-function attachSwipeToReply(container, rowSelector, onReply) {
+function attachSwipeToReply(container, rowSelector, onReply, canReply = () => true) {
   if (!container) return;
   let swipe = null;
   let suppressClickUntil = 0;
@@ -30977,6 +31424,7 @@ function attachSwipeToReply(container, rowSelector, onReply) {
   }, true);
   container.addEventListener('pointerdown', (event) => {
     if (event.pointerType !== 'touch') return;
+    if (!canReply()) return;
     const row = swipeRowAtPoint(container, rowSelector, event.target, event.clientY);
     if (!row || !row.dataset.entryId) return;
     swipe = { pointerId: event.pointerId, row, startX: event.clientX, startY: event.clientY, axis: null, dx: 0 };
@@ -31061,13 +31509,16 @@ function beginPrivateReplyForRow(row) {
   const entryId = row?.dataset?.entryId;
   const thread = threads.find((candidate) => candidate.id === activeThreadId);
   if (!entryId || !thread) return;
+  if (thread.readOnly === true) return;
   const message = messageForRow(row)
     ?? thread.messages.find((candidate) => String(candidate.chainEntryId ?? '') === entryId);
   if (!message) return;
   setPrivateReplyDraft({
     refEntryId: entryId,
-    author: message.type === 'out' ? (publicAuthorLabel(plathoWallet?.address) || 'You') : (thread.name || 'Message'),
-    snippet: replySnippetFromContent(message),
+    author: message.type === 'out' ? (publicAuthorLabel(plathoWallet?.address) || 'You')
+      : message.groupChainKey ? replyAuthorFitted(groupRowSharedAuthor(thread, message))
+      : (threadSharedLabel(thread) || (String(thread.id ?? '').startsWith('peer:') ? peerLabelFromThreadId(thread.id) : '') || 'Message'),
+    snippet: groupTokenPreviewText(message) || replySnippetFromContent(message),
   });
 }
 
@@ -31083,7 +31534,7 @@ function beginPublicCommentReplyForRow(row) {
   });
 }
 
-attachSwipeToReply(messageStrip, '.message', beginPrivateReplyForRow);
+attachSwipeToReply(messageStrip, '.message', beginPrivateReplyForRow, () => activeThread()?.readOnly !== true);
 attachSwipeToReply(publicPane, '.comment-item', beginPublicCommentReplyForRow);
 
 const LONG_PRESS_COPY_MS = 500;
@@ -34231,6 +34682,12 @@ function vaultSendErrorSaysWhatToDo(error) {
 
 function groupWriteRefusalText(error, fallbackKey = 'group.controlFailed') {
   if (error?.code === 'PRICES_MOVED') return t('dialog.pricesMoved');
+  if (error?.code === 'GROUP_ROOM_BEHIND') { void syncGroupsFromChain().catch(() => {}); return t('group.roomCatchingUp'); }
+  if (error?.code === 'GROUP_ROOM_FULL') return t('group.roomFull');
+  if (error?.code === 'GROUP_REQUEST_GONE') return t('group.requestGone');
+  if (error?.code === 'GROUP_REINVITED') return t('group.joinInvitedAgain');
+  if (error?.code === 'GROUP_ENTRY_UNPAID') return t('group.admitUnpaid');
+  if (error?.code === 'PLATHO_WALLET_BALANCE_UNREAD') return t('wallet.balanceUnreadNothingSent');
   return vaultSendErrorSaysWhatToDo(error) ? error.message : t(fallbackKey);
 }
 
@@ -36953,6 +37410,12 @@ async function transferRecipientAccountKind(address) {
     const exit = error?.exitCode ?? error?.exit_code ?? error?.body?.exit_code;
     return exit !== undefined && exit !== null && Number.isFinite(Number(exit)) ? 'contract' : 'unknown';
   }
+}
+
+function walletRefusalInAppWords(error) {
+  if (error?.code === 'PLATHO_WALLET_GRAM_REQUIRED' && typeof error.requiredNanotons === 'bigint') error.message = gramShortfallText(error);
+  else if (error?.code === 'PLATHO_WALLET_BALANCE_UNREAD') error.message = t('wallet.balanceUnreadNothingSent');
+  return error;
 }
 
 function gramShortfallText(error) {
@@ -46958,6 +47421,7 @@ async function attachableCommunityGroups() {
     const groupId = record.groupId instanceof Uint8Array ? bytesToHex(record.groupId) : String(record.groupId ?? '').toLowerCase();
     const entryFee = record.entryFee ?? null;
     const ownerWallet = entryFee ? groupOwnerWallet(record) : null;
+    if (entryFee && !ownerWallet) continue;
     try {
       out.push({ groupId, name: record.name || t('group.untitled'), record, pointerKind: COMMUNITY_POINTER.PRIVATE,
         token: encodeGroupAskToken({ groupId, wallet, name: record.name ?? null, ...(entryFee ? { entryFee, ownerWallet: ownerWallet ? displayWalletAddress(ownerWallet) : null } : {}) }) });

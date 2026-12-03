@@ -1,5 +1,5 @@
 
-import { createShardStatesRequest, createShardMessagesWithSourceReader } from './shard-rpc.mjs?v=76';
+import { createShardStatesRequest, createShardMessagesWithSourceReader } from './shard-rpc.mjs?v=80';
 import { M21C_VAULT_PUBLISH_OPCODE } from './m21c-envelope.mjs?v=5';
 import { WRITES_GENERATION } from './cutover-epoch.mjs?v=7';
 import { isUnknownAccountState, readAccountStates, changeMarkerOf } from './shard-reader.mjs?v=115';

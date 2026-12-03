@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   GROUP_ASK_PREFIX, encodeGroupAskToken, parseGroupAskToken, groupAskLink, parseGroupAskLink, groupEntryFeeIn, GROUP_ENTRY_FEE_MAX,
   GROUP_AVATAR_HEADER_BYTES, GROUP_CAPSULE_TTL_SECONDS, GROUP_INVITE_PREFIX, GROUP_JOIN_PREFIX, GROUP_KIND,
-  GROUP_PART_MAX_BYTES, GROUP_REKEY_ENTRY_BYTES, GROUP_WIRE_BODY_PREFIX_BYTES, GROUP_WIRE_HEADER0_BYTES, MLKEM768_CIPHERTEXT_BYTES,
+  GROUP_PART_MAX_BYTES, GROUP_REKEY_ENTRY_BYTES, GROUP_REKEY_ENTRY_BYTES_V2, GROUP_WIRE_BODY_PREFIX_BYTES, GROUP_WIRE_HEADER0_BYTES, MLKEM768_CIPHERTEXT_BYTES,
   GROUP_WIRE_HEADER1_BYTES, GROUP_WIRE_NONCE_OFFSET,
   GROUP_MAX_PARTS, assembleGroupParts, decodeGroupMembers, encodeGroupAdmit, encodeGroupAvatar, encodeGroupInviteToken,
   encodeGroupJoinToken, encodeGroupMembers, encodeGroupProfile, groupMembersBytes, parseGroupInviteToken,
   parseGroupJoinToken, decodeGroupPayload, encodeGroupAdmins, encodeGroupLeave, encodeGroupRemove, encodeGroupRoster,
   encodeGroupText, groupAvatarHash, groupCapsulePlan, groupCapsuleWireBytes, groupRekeyEnvelopeBytes,
-  openGroupCapsule, openGroupRekeyEnvelope, sealGroupCapsules, sealGroupRekeyEnvelope,
+  openGroupCapsule, openGroupRekeyEnvelope, sealGroupCapsules, sealGroupRekeyEnvelope, groupRekeyEnvelopeRecipients, verifyGroupRekeyEnvelope,
+  groupRekeyEnvelopeNames, groupMemberKeysWrappable, GROUP_ENTRY_TAG_BYTES,
 } from '../web/group-protocol.mjs';
 import { buildGroupPublishMessages, groupCapsuleCells } from '../web/group-lane-send.mjs';
 import { prepareConvLaneParts } from '../web/conv-lane-send.mjs';
@@ -199,6 +200,61 @@ describe('GROUP-PROTOCOL — capsules and the rekey envelope', () => {
       groupId: founding.groupId, envelope: tampered, memberGroupKey: who.groupKey,
       x25519SecretKey: who.x25519SecretKey, mlKem768SecretKey: who.mlKem768SecretKey,
     })).toBeNull();
+    const stranger = member(0x52);
+    expect(await openGroupRekeyEnvelope({
+      groupId: founding.groupId, envelope, memberGroupKey: stranger.groupKey,
+      x25519SecretKey: stranger.x25519SecretKey, mlKem768SecretKey: stranger.mlKem768SecretKey,
+    })).toBeNull();
+  });
+
+  it('GP-04C: an envelope is what its key seals for its recipients — rebuilt by any of them, junk under one name found, every build opens it', async () => {
+    const { founding } = await scene();
+    const groupId = founding.groupId;
+    const [a, b, c] = [member(0x61), member(0x62), member(0x63)];
+    const everyone = [a, b, c];
+    const ids = everyone.map((m) => hex(m.groupKey));
+    const pairOf = (id: string) => everyone.find((m) => hex(m.groupKey) === id) ?? null;
+    const only = new Set(ids);
+    const newKey = bytes(0x77);
+    const sealed = await sealGroupRekeyEnvelope({ groupId, generation: 2, newKey, members: [c, a, b] });
+    expect(new TextDecoder().decode(sealed.subarray(0, 4)), 'the layout every build opens').toBe('PGR1');
+    expect(sealed.length).toBe(groupRekeyEnvelopeBytes(3));
+    expect(hex(await sealGroupRekeyEnvelope({ groupId, generation: 2, newKey, members: [b, c, a] })), 'the same bytes from the same key, whatever the order').toBe(hex(sealed));
+    expect([...await groupRekeyEnvelopeNames({ groupId, envelope: sealed, memberGroupKeys: [...everyone.map((m) => m.groupKey), bytes(0x64)] })].sort()).toEqual([...ids].sort());
+    for (const m of everyone) {
+      const opened = (await openGroupRekeyEnvelope({ groupId, envelope: sealed, memberGroupKey: m.groupKey, x25519SecretKey: m.x25519SecretKey, mlKem768SecretKey: m.mlKem768SecretKey }))!;
+      expect(hex(opened.key)).toBe(hex(newKey));
+    }
+    expect((await verifyGroupRekeyEnvelope({ groupId, envelope: sealed, newKey, pairOf, only })).ok).toBe(true);
+    const at = await (async () => {
+      for (let i = 0; i < 3; i += 1) {
+        const offset = 44 + i * GROUP_REKEY_ENTRY_BYTES;
+        const probe = sealed.slice(); probe[offset + 500] ^= 0x01;
+        const v = await verifyGroupRekeyEnvelope({ groupId, envelope: probe, newKey, pairOf, only });
+        if ([...v.invalid].includes(hex(b.groupKey))) return offset;
+      }
+      return -1;
+    })();
+    expect(at).toBeGreaterThan(0);
+    const junk = sealed.slice();
+    junk[at + 500] ^= 0x01;
+    const checked = await verifyGroupRekeyEnvelope({ groupId, envelope: junk, newKey, pairOf, only });
+    expect(checked.ok).toBe(false);
+    expect([...checked.invalid]).toEqual([hex(b.groupKey)]);
+    expect((await verifyGroupRekeyEnvelope({ groupId, envelope: junk, newKey, pairOf, only: new Set([hex(a.groupKey), hex(c.groupKey)]) })).ok, 'only where it is looked for').toBe(true);
+    const other = await verifyGroupRekeyEnvelope({ groupId, envelope: sealed, newKey: bytes(0x78), pairOf, only });
+    expect(other.ok).toBe(false);
+    expect(other.legacy).toBe(true);
+    const partial = await verifyGroupRekeyEnvelope({ groupId, envelope: sealed, newKey, pairOf: (id: string) => (id === hex(c.groupKey) ? null : pairOf(id)), only });
+    expect(partial.ok).toBeNull();
+    expect(partial.invalid.size).toBe(0);
+    const doubled = sealed.slice();
+    doubled.set(sealed.subarray(at, at + GROUP_ENTRY_TAG_BYTES), at === 44 ? 44 + GROUP_REKEY_ENTRY_BYTES : 44);
+    expect((await verifyGroupRekeyEnvelope({ groupId, envelope: doubled, newKey, pairOf, only })).invalid.has(hex(b.groupKey))).toBe(true);
+    expect(groupMemberKeysWrappable(a)).toBe(true);
+    expect(groupMemberKeysWrappable({ ...a, x25519PublicKey: new Uint8Array(32) }), 'a small-order key').toBe(false);
+    expect(groupMemberKeysWrappable({ ...a, mlKem768PublicKey: new Uint8Array(1184).fill(0xff) }), 'coefficients past q').toBe(false);
+    expect(groupMemberKeysWrappable({ ...a, mlKem768PublicKey: null }), 'half a pair').toBe(false);
   });
 
   it('GP-04B: an invite is a token a private message can carry, and nothing else is mistaken for one', async () => {
@@ -537,9 +593,64 @@ describe('GROUP-PROTOCOL — capsules and the rekey envelope', () => {
 
   it('GP-05: the price of a removal in bytes is the figure the design states', async () => {
     expect(GROUP_REKEY_ENTRY_BYTES).toBe(1156);
+    expect(GROUP_REKEY_ENTRY_BYTES_V2, 'version 2, still read').toBe(1180);
     expect(groupRekeyEnvelopeBytes(49)).toBe(44 + 49 * 1156);
     expect(groupRekeyEnvelopeBytes(1023)).toBe(44 + 1023 * 1156);
     expect(groupRekeyEnvelopeBytes(1023)).toBeGreaterThan(65_535);
     expect(groupRekeyEnvelopeBytes(49)).toBeLessThan(65_535);
+  });
+  it('GP-R228-01: a card names up to eight key changes its sender refused, an answer up to eight it holds unjudged — sixteen hex digits each, anything else dropped', () => {
+    const digest = (n: number) => n.toString(16).padStart(16, '0');
+    const nine = Array.from({ length: 9 }, (_, i) => digest(i + 1));
+    const base = { groupId: 'aa'.repeat(32), key: 'bb'.repeat(32), epoch: 20_400, generation: 1, rosterKey: 'cc'.repeat(32) };
+    expect(parseGroupInviteToken(encodeGroupInviteToken({ ...base, refused: [...nine, 'not a digest', 'AB'.repeat(8)] }))!.refused).toEqual(nine.slice(0, 8));
+    expect(parseGroupInviteToken(encodeGroupInviteToken(base))!.refused, 'a card that names none').toEqual([]);
+    const groupKey = new Uint8Array(32).fill(0xdd);
+    const answer = { groupId: 'aa'.repeat(32), groupKey, wallet: 'a wallet', keyId: 'a key' };
+    expect(parseGroupJoinToken(encodeGroupJoinToken({ ...answer, heldGeneration: 1, heldKey: 'ef'.repeat(16), heldEpoch: 20_400, unjudged: [...nine, 'zz'] })))
+      .toMatchObject({ heldGeneration: 1, heldKey: 'ef'.repeat(16), heldEpoch: 20_400, unjudged: nine.slice(0, 8) });
+    expect(parseGroupJoinToken(encodeGroupJoinToken({ ...answer, heldKey: 'ef'.repeat(16) }))!.heldKey, 'a print with no day is none').toBeUndefined();
+    expect(parseGroupJoinToken(encodeGroupJoinToken(answer))!.unjudged, 'an answer that names none').toBeUndefined();
+  });
+  it('GP-R242-01: an admission says the moment of each application it answers, in its members order, after what its writer had read; a count other than its members says nothing', () => {
+    const one = { groupKey: new Uint8Array(32).fill(0x11), wallet: 'a wallet', keyId: 'a key', name: 'a name', x25519PublicKey: null, mlKem768PublicKey: null };
+    const two = { ...one, groupKey: new Uint8Array(32).fill(0x12), wallet: 'b wallet' };
+    const asOf = { ['a'.repeat(64)]: { g: 0, epoch: 20_400, seq: 9 } };
+    const both = decodeGroupPayload(GROUP_KIND.ADMIT, encodeGroupAdmit({ members: [one, two], sentAt: 7, asOf, asked: [1_800_000_100, 0] })) as any;
+    expect(both.asked).toEqual([1_800_000_100, 0]);
+    expect(both.asOf).toEqual({ ['a'.repeat(16)]: { g: 0, epoch: 20_400, seq: 9 } });
+    expect(both.members.map((m: any) => m.wallet)).toEqual(['a wallet', 'b wallet']);
+    expect((decodeGroupPayload(GROUP_KIND.ADMIT, encodeGroupAdmit({ members: [one], sentAt: 7, asked: [5] })) as any).asked).toEqual([5]);
+    expect(Buffer.from(encodeGroupAdmit({ members: [one], sentAt: 7, asked: [0] })).equals(Buffer.from(encodeGroupAdmit({ members: [one], sentAt: 7 })))).toBe(true);
+    expect(encodeGroupAdmit({ members: [one, two], sentAt: 7, asked: [5] }).length).toBe(encodeGroupAdmit({ members: [one, two], sentAt: 7 }).length);
+    const short = new Uint8Array([...encodeGroupAdmit({ members: [one, two], sentAt: 7 }), 0x51, 0, 1, 0, 0, 0, 5]);
+    expect((decodeGroupPayload(GROUP_KIND.ADMIT, short) as any).asked).toBeUndefined();
+    const cut = new Uint8Array([...encodeGroupAdmit({ members: [one], sentAt: 7 }), 0x51, 0, 1, 0, 0]);
+    expect((decodeGroupPayload(GROUP_KIND.ADMIT, cut) as any).asked).toBeUndefined();
+    expect(decodeGroupMembers(encodeGroupAdmit({ members: [one], sentAt: 7, asOf, asked: [5] }), 4).members.map((m: any) => m.wallet)).toEqual(['a wallet']);
+  });
+
+  it('GP-R229-01: an admission says what its writer had read, after its members — a reader that stops at the members reads them as before; a roster and an admins row carry the owner seal', () => {
+    const member = { groupKey: new Uint8Array(32).fill(0x11), wallet: 'a wallet', keyId: 'a key', name: 'a name', x25519PublicKey: null, mlKem768PublicKey: null };
+    const lane = (fill: string) => fill.repeat(64);
+    const asOf = { [lane('a')]: { g: 0, epoch: 20_400, seq: 9 }, [lane('b')]: { epoch: 20_401, seq: 2 }, 'not a lane': { epoch: 1, seq: 1 } };
+    const payload = encodeGroupAdmit({ members: [member], sentAt: 7, asOf });
+    const read = decodeGroupPayload(GROUP_KIND.ADMIT, payload) as any;
+    expect(read.members.map((m: any) => m.wallet)).toEqual(['a wallet']);
+    expect(read.asOf).toEqual({ [lane('a').slice(0, 16)]: { g: 0, epoch: 20_400, seq: 9 }, [lane('b').slice(0, 16)]: { g: 0, epoch: 20_401, seq: 2 } });
+    expect(decodeGroupMembers(payload, 4).members.map((m: any) => m.wallet)).toEqual(['a wallet']);
+    expect(Buffer.from(encodeGroupAdmit({ members: [member], sentAt: 7 })).equals(Buffer.from(payload.subarray(0, payload.length - (payload.length - encodeGroupAdmit({ members: [member], sentAt: 7 }).length))))).toBe(true);
+    expect((decodeGroupPayload(GROUP_KIND.ADMIT, encodeGroupAdmit({ members: [member], sentAt: 7 })) as any).asOf).toBeUndefined();
+    const seal = { w: '0:' + 'c'.repeat(64), s: 'd'.repeat(128) };
+    const roster = decodeGroupPayload(GROUP_KIND.ROSTER, encodeGroupRoster({ members: [member], admins: [member.groupKey], owner: member.groupKey, ownerSeal: seal })) as any;
+    expect(roster.ownerSeal.wallet).toBe(seal.w);
+    expect(Buffer.from(roster.ownerSeal.signature).toString('hex')).toBe(seal.s);
+    const admins = decodeGroupPayload(GROUP_KIND.ADMIN, encodeGroupAdmins({ admins: [member.groupKey], owner: member.groupKey, sentAt: 1, ownerSeal: seal })) as any;
+    expect(admins.ownerSeal.wallet).toBe(seal.w);
+    expect((decodeGroupPayload(GROUP_KIND.ADMIN, encodeGroupAdmins({ admins: [member.groupKey], sentAt: 1, ownerSeal: { w: seal.w, s: 'zz' } })) as any).ownerSeal, 'malformed: none').toBeUndefined();
+    const card = parseGroupInviteToken(encodeGroupInviteToken({ groupId: 'aa'.repeat(32), key: 'bb'.repeat(32), epoch: 20_400, generation: 1, rosterKey: 'cc'.repeat(32), ownerSeal: seal }))! as any;
+    expect(card.ownerSeal.wallet).toBe(seal.w);
+    expect(Buffer.from(card.ownerSeal.signature).toString('hex')).toBe(seal.s);
+    expect((parseGroupInviteToken(encodeGroupInviteToken({ groupId: 'aa'.repeat(32), key: 'bb'.repeat(32), epoch: 20_400, generation: 1, rosterKey: 'cc'.repeat(32) }))! as any).ownerSeal).toBeUndefined();
   });
 });

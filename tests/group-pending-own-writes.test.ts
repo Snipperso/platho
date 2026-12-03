@@ -33,27 +33,21 @@ async function roomWithLaggingGetter(kind: 'mute' | 'name') {
       const key = addrKey(m.shard);
       if (!shards.has(key)) shards.set(key, { rows: [], stored: [] });
       lt += 1n;
-      shards.get(key)!.rows.unshift({ bodyCell: record, source: null, createdAt: clock, createdLt: String(lt) });
+      shards.get(key)!.rows.unshift({ bodyCell: record, source: null, createdAt: clock, createdLt: String(lt), accepted: !view.refuse });
       if (!view.refuse) shards.get(key)!.stored.push({ commit, at: clock });
     }
   };
   const readMessagesWithSource = async (address: string, options: any = {}) => {
-    const rows = shards.get(addrKey(address))?.rows ?? [];
+    const rows = (shards.get(addrKey(address))?.rows ?? []).filter((r) => r.accepted && r.createdAt <= clock - view.lagSec);
     const end = options?.endLt == null ? null : BigInt(options.endLt);
     return (end === null ? rows : rows.filter((r) => BigInt(r.createdLt) <= end)).slice(0, 128);
-  };
-  const readRecordPage = async (address: string, fromId: number, maxCount: number) => {
-    if (!shards.has(addrKey(address))) return { exists: false, fromId: 0, count: 0, recordCount: 0, rows: [] };
-    const stored = shards.get(addrKey(address))!.stored.filter((s) => s.at <= clock - view.lagSec);
-    const rows = stored.slice(fromId, fromId + maxCount);
-    return { exists: true, fromId, count: rows.length, recordCount: stored.length, rows: rows.map((s) => ({ frameCommit: s.commit, createdAt: s.at })) };
   };
   const readStates = async (addresses: string[]) => {
     const out = new Map();
     for (const a of addresses ?? []) { const s = shards.get(addrKey(a)); if (s?.rows.length) out.set(addrKey(a), { lastLt: s.rows[0].createdLt }); }
     return out;
   };
-  const lane = createGroupReadLane({ readMessagesWithSource, readRecordPage, nowSec: () => clock });
+  const lane = createGroupReadLane({ readMessagesWithSource });
   const admin = identityFor(0x71);
   const member = identityFor(0x72);
   const runtime = createGroupRuntime({

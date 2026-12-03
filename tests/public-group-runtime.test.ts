@@ -193,6 +193,29 @@ describe('PUBLIC GROUPS — the runtime over a fake chain', () => {
     await expect(owner.runtime.say(hex(record.groupId), '   ')).rejects.toThrow();
   });
 
+  it('PGR-03b: a reply rides its row as a reply block ahead of the words, and comes back as the row\'s replyTo [2026-11-13]', async () => {
+    const chain = fakeChain();
+    const owner = runtimeFor(chain, 0x11);
+    const guest = runtimeFor(chain, 0x22);
+    const record = await owner.runtime.create({ name: 'the square' });
+    const id = hex(record.groupId);
+    await guest.runtime.join(record.groupId, pointerOf(record));
+    chain.tick();
+    const asked = await owner.runtime.say(id, 'question');
+    chain.tick();
+    const replyTo = { refEntryId: `s-${asked.streamId}`, author: 'carol', snippet: 'question' };
+    await guest.runtime.say(id, 'answer', { replyTo });
+    const chat = chain.threads.get(String(publicGroupChatUid(record.groupId, owner.hash))) ?? [];
+    const blocks = chain.decodeDocument(chat.at(-1).body.documentBytes);
+    expect(blocks.map((block: any) => block.type), 'the quote first, then the words').toEqual(['reply', 'text']);
+    const [pass] = await owner.runtime.sync();
+    const answer = pass.messages.find((m: any) => m.text === 'answer');
+    const question = pass.messages.find((m: any) => m.text === 'question');
+    expect(answer.replyTo).toEqual(replyTo);
+    expect(question.replyTo, 'a row without a quote carries none').toBeUndefined();
+    expect(answer.text).toBe('answer');
+  });
+
   it('PGR-04: only the OWNER names admins or hands over; a forged handover is ignored, a handover to a banned wallet too', async () => {
     const chain = fakeChain();
     const owner = runtimeFor(chain, 0x11);

@@ -347,7 +347,7 @@ describe('R7 — the screen keeps what the store already holds', () => {
       persistMessageToEncryptedHistory: async (_t: any, m: any) => { persisted.push(m.groupChainKey); return { id: 'r' }; },
       sortThreadMessages: () => {}, console: { warn: () => {} }, groupRowIdOf, groupStoredRowKeys: new Map(), GROUP_STORED_ROW_KEYS_MAX: 8192,
     };
-    const fold = appFunctions(env, [fn('async function groupRowsAlreadyStored(thread, keys) {'), fn('async function applyPublicGroupMessagesToThread(thread, record, messages, writes = null) {')], 'applyPublicGroupMessagesToThread');
+    const fold = appFunctions(env, [fn('async function groupRowsAlreadyStored(thread, keys) {'), fn('function groupReplyBlockIn('), fn('function groupRowContentFields('), fn('async function applyPublicGroupMessagesToThread(thread, record, messages, writes = null) {')], 'applyPublicGroupMessagesToThread');
     const thread: any = { id: 'group:t', messages: [] };
     const other = new Uint8Array(32).fill(0xbb);
     const rows = [
@@ -372,7 +372,7 @@ describe('R7 — the screen keeps what the store already holds', () => {
       GROUP_SENT_AT_FUTURE_SLACK_MS: 300_000, dropGroupMessagesByChainKey: () => 0,
     };
     const privateFold = appFunctions(privateEnv, ['const GROUP_ROW_STORE_TRIES = 3;', 'const groupRowStoreRefusals = new WeakMap();', fn('function writeGroupRowToHistory(thread, message) {'),
-      fn('async function groupRowsAlreadyStored(thread, keys) {'), fn('async function applyGroupMessagesToThread(thread, record, messages, writes = null) {')], 'applyGroupMessagesToThread');
+      fn('async function groupRowsAlreadyStored(thread, keys) {'), fn('function groupReplyBlockIn('), fn('function groupRowContentFields('), fn('async function applyGroupMessagesToThread(thread, record, messages, writes = null) {')], 'applyGroupMessagesToThread');
     const privateThread: any = { id: 'group:p', messages: [] };
     const privateRows = [4, 5].map((seq) => ({ epoch: 1, generation: 0, senderGroupKey: new Uint8Array(32).fill(0xcc), seq, payload: { text: `row ${seq}`, sentAt: 1_000 } }));
     persisted.length = 0;
@@ -381,13 +381,15 @@ describe('R7 — the screen keeps what the store already holds', () => {
   });
 
   it('R7R-10: each lane delivers a pass, waits for its writes, and says whether it kept them', async () => {
-    const build = (write: () => Promise<any>) => {
+    const build = (write: () => Promise<any>, { wasReadOnly = false } = {}) => {
       const env: Record<string, any> = {
-        ensureGroupThread: () => ({ id: 'group:t', messages: [] }), groupControlFailureShownAt: new Map(), flashWalletIdentityStatus: () => {}, t: (k: string) => k,
+        ensureGroupThread: () => ({ id: 'group:t', messages: [], readOnly: false }), groupControlFailureShownAt: new Map(), flashWalletIdentityStatus: () => {}, t: (k: string) => k,
         applyGroupMessagesToThread: async (_t: any, _r: any, _m: any, writes: any[]) => { writes.push(write()); return 1; },
         applyPublicGroupMessagesToThread: async (_t: any, _r: any, _m: any, writes: any[]) => { writes.push(write()); return 1; },
+        relabelGroupRowsByRoster: () => 0,
         dropGroupMessagesBySenderKey: () => 0, dropGroupMessagesByChainKey: () => 0, dropHiddenPublicGroupMessages: () => 0, moderationHideLifted: () => false,
         GROUP_ECHO_CONFIRM_MS: 600_000, refreshThreadAfterMessageChange: () => {}, encryptedMessageStore: {}, console: { warn: () => {} },
+        threads: wasReadOnly ? [{ id: 'group:', readOnly: true }] : [], GROUP_THREAD_PREFIX: 'group:', bytesToHex: (b: any) => Buffer.from(b ?? []).toString('hex'),
       };
       return {
         privately: appFunctions(env, [fn('async function deliverPrivateGroupPass(pass) {')], 'deliverPrivateGroupPass'),
@@ -398,6 +400,9 @@ describe('R7 — the screen keeps what the store already holds', () => {
     const kept = build(async () => true);
     expect(await kept.privately(pass)).toEqual({ added: 1, stored: true });
     expect(await kept.publicly({ rereadChat: async () => {} }, pass)).toEqual({ added: 1, stored: true });
+    const flipped = build(async () => true, { wasReadOnly: true });
+    expect(await flipped.privately(pass)).toEqual({ added: 2, stored: true });
+    expect(await flipped.publicly({ rereadChat: async () => {} }, pass)).toEqual({ added: 2, stored: true });
     const lost = build(async () => false);
     expect((await lost.privately(pass)).stored, 'a write the store refused keeps the marks where they stood').toBe(false);
     expect((await lost.publicly({ rereadChat: async () => {} }, pass)).stored).toBe(false);
@@ -415,7 +420,7 @@ describe('R7 — whose name a row is shown under', () => {
     const proven = new Map<string, string>();
     const label = appFunctions({
       knownNameForWallet: (wallet: string) => proven.get(wallet) ?? null, shortAddress: (w: string) => `${w.slice(0, 6)}...`, t: (k: string) => k,
-    }, [fn('function groupPersonLabel(wallet, declared, keyHex = null) {')], 'groupPersonLabel');
+    }, [fn('function groupPersonLabel(wallet, declared, keyHex = null, { shared = false } = {}) {')], 'groupPersonLabel');
     expect(label(walletOf(0xbb), 'admin'), 'a self-given name never stands alone').toBe(`admin · ${walletOf(0xbb).slice(0, 6)}...`);
     expect(label(walletOf(0xbb), null)).toBe(`${walletOf(0xbb).slice(0, 6)}...`);
     proven.set(walletOf(0xbb), 'alice.ath');
@@ -432,7 +437,7 @@ describe('R7 — whose name a row is shown under', () => {
     expect(updated, 'and the stored copy').toEqual(['alice.ath']);
     expect(fn('function applyVerifiedChannelUsername(profileKey, verifiedUsername) {')).toContain('relabelPublicGroupRowsOf(profileKey);');
     expect(app.split('name.textContent = groupPersonLabel(member.wallet ?? null, member.name ?? null, key);').length - 1).toBe(2);
-    expect(fn('function groupMemberLabel(record, groupKey) {')).toContain('return groupPersonLabel(member?.wallet ?? null, member?.name ?? null, key);');
+    expect(fn('function groupMemberLabel(record, groupKey, payer) {')).toContain('return groupPersonLabel(member?.wallet ?? null, member?.name ?? null, key);');
   });
 });
 

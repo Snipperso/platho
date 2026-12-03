@@ -106,7 +106,7 @@ export function parseCapsulePublishBody(bodyCell) {
     const sig = sigBytesFromCell(rb.loadRef());
     if (!header0 || !header1 || !body || !sig) return null;
     if (!Number.isSafeInteger(Number(seq))) return null;
-    return { seq, header0, header1, body, sig };
+    return { seq, header0, header1, body, sig, ...(envelope ? { payer: envelope.payer } : {}) };
   } catch {
     return null;
   }

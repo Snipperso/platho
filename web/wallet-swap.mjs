@@ -1,4 +1,4 @@
-import { SWAP_POOLS, SWAP_ROUTERS, SWAP_TOKENS } from './swap-pools.mjs?v=12';
+import { SWAP_POOLS, SWAP_ROUTERS, SWAP_TOKENS } from './swap-pools.mjs?v=13';
 import { parseTonAddress } from './crypto/platho-crypto.mjs?v=32';
 import { beginCell } from './pwa-contract-transactions.mjs?v=60';
 import { buildJettonTransferBody, getMethodStack, stackAddress, stackInteger } from './wallet-transfers.mjs?v=25';

@@ -1,7 +1,7 @@
 
 import { x25519 } from './vendor/@noble/curves/ed25519.js';
 import { ml_kem768 } from './vendor/@noble/post-quantum/ml-kem.js';
-import { GROUP_ID_BYTES, GROUP_KEY_BYTES } from './crypto/group-lane.mjs?v=8';
+import { GROUP_ID_BYTES, GROUP_KEY_BYTES } from './crypto/group-lane.mjs?v=16';
 import {
   CAPSULE_PUBLISH_KIND, CONTRACT_CRYPTO_SUITE, PLATHO_BINARY_HEADER0_BYTES_CONV, PLATHO_BINARY_HEADER1_BYTES,
   PLATHO_CAPSULE_USEFUL_SIZE_CLASSES, PLATHO_COMPACT_PAYLOAD_PREFIX_BYTES, PLATHO_COMPACT_SENDER_RECOVERY_BYTES,
@@ -11,6 +11,7 @@ import {
 export const GROUP_NONCE_BYTES = 12;
 export const GROUP_TAG_BYTES = 16;
 export const GROUP_ENTRY_TAG_BYTES = 8;
+export const GROUP_REMOVE_ALSO_MAX = 63;
 export const MLKEM768_CIPHERTEXT_BYTES = 1088;
 
 export const GROUP_WIRE_HEADER0_BYTES = PLATHO_BINARY_HEADER0_BYTES_CONV;
@@ -348,9 +349,15 @@ export function encodeGroupText({ text, replyTo = null, sentAt }) {
 export const GROUP_MEMBER_X25519_BYTES = 32;
 export const GROUP_MEMBER_MLKEM_BYTES = 1184;
 
+function boundedUtf8(bytes, max) {
+  if (bytes.length <= max) return bytes;
+  let end = max;
+  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1;
+  return bytes.subarray(0, end);
+}
+
 function lenPrefixed(bytes, width) {
-  if (width === 1 && bytes.length > 255) throw new RangeError('field longer than 255 bytes');
-  if (width === 2 && bytes.length > 65535) throw new RangeError('field longer than 65535 bytes');
+  bytes = boundedUtf8(bytes, width === 1 ? 255 : 65535);
   const head = width === 1 ? new Uint8Array([bytes.length]) : new Uint8Array([(bytes.length >>> 8) & 0xff, bytes.length & 0xff]);
   return concatBytes(head, bytes);
 }
@@ -403,10 +410,44 @@ export function groupMembersBytes(members) {
     + 2 + encoder.encode(String(m.name ?? '')).length, 0);
 }
 
-export function encodeGroupRoster({ members, admins, name = null, owner = null, avatar = null, sentAt = 0, asOf = null, muted = null, hidden = null, entryFee = undefined, removals = null }) {
+function ownerSealOut(seal) {
+  return seal && typeof seal.w === 'string' && seal.w.trim() && seal.w.length <= 128 && /^[0-9a-f]{128}$/.test(String(seal.s ?? '')) ? { os: { w: seal.w, s: String(seal.s) } } : {};
+}
+function ownerSealIn(value) {
+  return value && typeof value === 'object' && typeof value.w === 'string' && value.w.trim() && value.w.length <= 128 && /^[0-9a-f]{128}$/i.test(String(value.s ?? ''))
+    ? { ownerSeal: { wallet: value.w, signature: unhex(String(value.s)) } } : {};
+}
+const HEX32 = /^[0-9a-f]{64}$/;
+const HEX64 = /^[0-9a-f]{128}$/;
+export const GROUP_ROOT_LINKS_MAX = 64;
+const GROUP_LINK_PLACE = /^\d{1,10}\.\d{1,10}\.\d{1,10}$/;
+export function groupRootIn(value) {
+  if (!value || typeof value !== 'object') return null;
+  const k = String(value.k ?? '').toLowerCase(); const f = String(value.f ?? '').toLowerCase(); const s = String(value.s ?? '').toLowerCase();
+  if (!HEX32.test(k) || !HEX32.test(f) || !HEX64.test(s)) return null;
+  const links = Array.isArray(value.l) ? value.l : [];
+  if (links.length > GROUP_ROOT_LINKS_MAX) return null;
+  const l = [];
+  for (const link of links) {
+    const key = String(link?.[0] ?? '').toLowerCase(); const sig = String(link?.[1] ?? '').toLowerCase(); const place = link?.[2];
+    if (!HEX32.test(key) || !HEX64.test(sig)) return null;
+    l.push(typeof place === 'string' && GROUP_LINK_PLACE.test(place) ? [key, sig, place] : [key, sig]);
+  }
+  return { k, f, s, l };
+}
+export function groupRootBytes(wire) {
+  const r = groupRootIn(wire);
+  return r ? { foundingKey: unhex(r.k), founderKey: unhex(r.f), signature: unhex(r.s), links: r.l.map(([key, sig]) => ({ key: unhex(key), signature: unhex(sig) })) } : null;
+}
+export function groupRootOfFounding(founding) {
+  return { k: hex(founding.foundingKey), f: hex(founding.founderKey), s: hex(founding.signature), l: [] };
+}
+export function encodeGroupRoster({ members, admins, name = null, owner = null, avatar = null, sentAt = 0, asOf = null, muted = null, hidden = null, entryFee = undefined, removals = null, pins = null, ownerSeal = null, kc = false }) {
   const head = encodeJson({
     v: 1,
+    ...(kc === true ? { kc: true } : {}),
     ...(name ? { name } : {}),
+    ...ownerSealOut(ownerSeal),
     ...(owner ? { owner: hex(owner) } : {}),
     ...(asOf && typeof asOf === 'object' && Object.keys(asOf).length > 0
       ? { asOf: Object.fromEntries(Object.entries(asOf).map(([admin, at]) => [String(admin), { epoch: Number(at.epoch), seq: Number(at.seq), ...(at.g === undefined || at.g === null ? {} : { g: Number(at.g) }) }])) }
@@ -416,6 +457,7 @@ export function encodeGroupRoster({ members, admins, name = null, owner = null, 
     ...(hidden && typeof hidden === 'object' ? { hidden: groupHiddenIn(hidden) } : {}),
     ...(entryFee === undefined ? {} : { entryFee: groupEntryFeeIn(entryFee) }),
     ...(removals && typeof removals === 'object' ? { removals: groupRemovalsIn(removals) } : {}),
+    ...(pins && typeof pins === 'object' && Object.keys(pins).length > 0 ? { pins: Object.fromEntries(Object.entries(pins).slice(-512)) } : {}),
     admins: admins.map((a) => hex(a)),
     sentAt: Number(sentAt),
   });
@@ -468,21 +510,70 @@ function decodeGroupRoster(payload) {
     members,
     sentAt: Number(value.sentAt ?? 0),
     asOf,
+    ...(value.kc === true ? { kc: true } : {}),
     muted: Array.isArray(value.muted) ? value.muted.filter((k) => /^[0-9a-f]{64}$/i.test(String(k))).map(unhex) : null,
     hidden: value.hidden && typeof value.hidden === 'object' ? groupHiddenIn(value.hidden) : null,
     entryFee: 'entryFee' in value ? groupEntryFeeIn(value.entryFee) : undefined,
     removals: value.removals && typeof value.removals === 'object' ? groupRemovalsIn(value.removals) : null,
+    ...ownerSealIn(value.os),
+    pins: value.pins && typeof value.pins === 'object'
+      ? Object.fromEntries(Object.entries(value.pins).slice(-512).filter(([k, pin]) => /^[0-9a-f]{64}$/i.test(String(k)) && /^[0-9a-f]{32}$/.test(String(pin))).map(([k, pin]) => [String(k).toLowerCase(), String(pin)]))
+      : null,
   };
 }
 
-export function encodeGroupAdmit({ members, sentAt }) {
-  return concatBytes(u32be(Number(sentAt) >>> 0), encodeGroupMembers(members));
+const ADMIT_SEEN_TAG = 0x41;
+const ADMIT_SEEN_LANES_MAX = 32;
+function admitSeenBytes(asOf) {
+  if (!asOf || typeof asOf !== 'object') return new Uint8Array(0);
+  const lanes = Object.entries(asOf).filter(([lane, at]) => /^[0-9a-f]{64}$/i.test(String(lane)) && at && typeof at === 'object'
+    && [at.g ?? 0, at.epoch, at.seq].every((n) => Number.isSafeInteger(Number(n)) && Number(n) >= 0)).slice(0, ADMIT_SEEN_LANES_MAX)
+    .map(([lane, at]) => [String(lane).toLowerCase().slice(0, 16), [Number(at.g ?? 0), Number(at.epoch), Number(at.seq)]]);
+  if (lanes.length === 0) return new Uint8Array(0);
+  const body = encoder.encode(JSON.stringify(Object.fromEntries(lanes)));
+  return concatBytes(new Uint8Array([ADMIT_SEEN_TAG, (body.length >> 8) & 0xff, body.length & 0xff]), body);
+}
+function admitSeenIn(payload, at) {
+  if (!(payload.length >= at + 3) || payload[at] !== ADMIT_SEEN_TAG) return null;
+  const length = (payload[at + 1] << 8) | payload[at + 2];
+  if (at + 3 + length > payload.length) return null;
+  try {
+    const value = JSON.parse(decoder.decode(payload.subarray(at + 3, at + 3 + length)));
+    const out = {};
+    for (const [lane, place] of Object.entries(value && typeof value === 'object' ? value : {}).slice(0, ADMIT_SEEN_LANES_MAX)) {
+      if (!/^[0-9a-f]{16}$/.test(lane) || !Array.isArray(place) || place.length !== 3 || !place.every((n) => Number.isSafeInteger(n) && n >= 0)) continue;
+      out[lane] = { g: place[0], epoch: place[1], seq: place[2] };
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  } catch {
+    return null;
+  }
+}
+const ADMIT_ASKED_TAG = 0x51;
+function admitAskedBytes(asked, count) {
+  if (!Array.isArray(asked) || asked.length !== count || count === 0 || count > 0xffff) return new Uint8Array(0);
+  const moments = asked.map((n) => (Number.isSafeInteger(Number(n)) && Number(n) > 0 && Number(n) <= 0xffffffff ? Number(n) : 0));
+  if (!moments.some((n) => n > 0)) return new Uint8Array(0);
+  return concatBytes(new Uint8Array([ADMIT_ASKED_TAG, (count >> 8) & 0xff, count & 0xff]), ...moments.map((n) => u32be(n)));
+}
+function admitAskedIn(payload, at, count) {
+  if (!(payload.length >= at + 3) || payload[at] !== ADMIT_ASKED_TAG) return null;
+  const n = (payload[at + 1] << 8) | payload[at + 2];
+  if (n !== count || at + 3 + 4 * n > payload.length) return null;
+  return Array.from({ length: n }, (_, i) => readU32be(payload, at + 3 + 4 * i));
+}
+export function encodeGroupAdmit({ members, sentAt, asOf = null, asked = null }) {
+  return concatBytes(u32be(Number(sentAt) >>> 0), encodeGroupMembers(members), admitSeenBytes(asOf), admitAskedBytes(asked, members.length));
 }
 
 function decodeGroupAdmit(payload) {
   assertBytes('payload', payload);
   if (payload.length < 6) throw new RangeError('admit payload too short');
-  return { sentAt: readU32be(payload, 0), members: decodeGroupMembers(payload, 4).members };
+  const { members, offset } = decodeGroupMembers(payload, 4);
+  const asOf = admitSeenIn(payload, offset);
+  const seenEnd = payload.length >= offset + 3 && payload[offset] === ADMIT_SEEN_TAG ? offset + 3 + ((payload[offset + 1] << 8) | payload[offset + 2]) : offset;
+  const asked = admitAskedIn(payload, seenEnd, members.length);
+  return { sentAt: readU32be(payload, 0), members, ...(asOf ? { asOf } : {}), ...(asked ? { asked } : {}) };
 }
 
 export function encodeGroupProfile({ name = undefined, avatar = undefined, entryFee = undefined, sentAt }) {
@@ -495,8 +586,8 @@ export function encodeGroupProfile({ name = undefined, avatar = undefined, entry
   });
 }
 
-export function encodeGroupLeave({ groupKey, sentAt }) {
-  return encodeJson({ v: 1, groupKey: hex(groupKey), sentAt: Number(sentAt) });
+export function encodeGroupLeave({ groupKey, sentAt, waiting = false }) {
+  return encodeJson({ v: 1, groupKey: hex(groupKey), ...(waiting ? { waiting: true } : {}), sentAt: Number(sentAt) });
 }
 
 export function encodeGroupMute({ groupKey, lift = false, sentAt }) {
@@ -508,10 +599,14 @@ export function encodeGroupHide({ key, lift = false, excerpt = '', sentAt }) {
   return encodeJson({ v: 1, key, ...(lift ? { lift: true } : { excerpt: groupExcerptIn(excerpt) }), sentAt: Number(sentAt) });
 }
 
-export function encodeGroupRemove({ groupKey, generation, envelope = null, sentAt }) {
+export function encodeGroupRemove({ groupKey, generation, envelope = null, sentAt, also = null, leave = false }) {
   const head = encodeJson({
     v: 1, groupKey: hex(groupKey), generation: Number(generation), sentAt: Number(sentAt),
     envelope: envelope ? assertBytes('envelope', envelope).length : 0,
+    ...(Array.isArray(also) && also.length > 0
+      ? { also: also.slice(0, GROUP_REMOVE_ALSO_MAX).map(([k, at]) => [k instanceof Uint8Array ? hex(k) : String(k), Number(at) || 0]) }
+      : {}),
+    ...(leave ? { leave: true } : {}),
   });
   return concatBytes(u32be(head.length), head, envelope ?? new Uint8Array(0));
 }
@@ -529,14 +624,21 @@ function decodeGroupRemove(payload) {
     generation: Number(value.generation),
     envelope: envelopeBytes > 0 ? payload.slice(4 + headLen, 4 + headLen + envelopeBytes) : null,
     sentAt: Number(value.sentAt ?? 0),
+    leave: value.leave === true,
+    also: Array.isArray(value.also)
+      ? value.also.slice(0, GROUP_REMOVE_ALSO_MAX).filter((e) => Array.isArray(e) && /^[0-9a-f]{64}$/i.test(String(e[0])) && Number.isFinite(Number(e[1])))
+        .map((e) => [unhex(String(e[0])), Number(e[1])])
+      : [],
   };
 }
 
-export function encodeGroupAdmins({ admins, owner = null, sentAt }) {
+export function encodeGroupAdmins({ admins, owner = null, sentAt, ownerSeal = null, link = null }) {
   return encodeJson({
     v: 1,
     admins: admins.map((a) => hex(a)),
     ...(owner ? { owner: hex(owner) } : {}),
+    ...ownerSealOut(ownerSeal),
+    ...(typeof link === 'string' && HEX64.test(link) ? { ln: link } : {}),
     sentAt: Number(sentAt),
   });
 }
@@ -594,7 +696,7 @@ export function decodeGroupPayload(kind, payload) {
         sentAt: Number(value.sentAt ?? 0),
       };
     case GROUP_KIND.LEAVE:
-      return { groupKey: unhex(value.groupKey), sentAt: Number(value.sentAt ?? 0) };
+      return { groupKey: unhex(value.groupKey), ...(value.waiting === true ? { waiting: true } : {}), sentAt: Number(value.sentAt ?? 0) };
     case GROUP_KIND.MUTE:
       return { groupKey: unhex(value.groupKey), lift: value.lift === true, sentAt: Number(value.sentAt ?? 0) };
     case GROUP_KIND.HIDE:
@@ -604,6 +706,8 @@ export function decodeGroupPayload(kind, payload) {
       return {
         admins: (value.admins ?? []).map(unhex),
         owner: value.owner ? unhex(value.owner) : null,
+        ...ownerSealIn(value.os),
+        ...(typeof value.ln === 'string' && HEX64.test(value.ln) ? { link: value.ln } : {}),
         sentAt: Number(value.sentAt ?? 0),
       };
     default:
@@ -639,44 +743,201 @@ export function isValidMemberKeys({ x25519PublicKey = null, mlKem768PublicKey = 
   if (!x25519PublicKey && !mlKem768PublicKey) return true;
   if (!(x25519PublicKey instanceof Uint8Array) || x25519PublicKey.length !== 32) return false;
   if (!(mlKem768PublicKey instanceof Uint8Array) || mlKem768PublicKey.length !== 1184) return false;
-  try {
-    x25519.getSharedSecret(x25519.utils.randomSecretKey(), x25519PublicKey);
-    ml_kem768.encapsulate(mlKem768PublicKey);
-    return true;
-  } catch { return false; }
+  return groupMemberKeysWrappable({ x25519PublicKey, mlKem768PublicKey });
 }
 
-export async function sealGroupRekeyEnvelope({ groupId, generation, newKey, members, ephemeralSecret, onSkipped = null }) {
+export const GROUP_REKEY_ENTRY_BYTES_V2 = GROUP_KEY_BYTES + MLKEM768_CIPHERTEXT_BYTES + GROUP_NONCE_BYTES + GROUP_KEY_BYTES + GROUP_TAG_BYTES;
+const REKEY_SEED_SALT = 'PLATHO.GROUP.REKEY.SEED.V2';
+const rekeySeed = ({ groupId, generation, newKey }) => hkdf(newKey, encoder.encode(REKEY_SEED_SALT), concatBytes(groupId, u32be(generation)), 32);
+const rekeyDerived = (seed, label, groupKey, length) => hkdf(seed, encoder.encode(REKEY_SEED_SALT), concatBytes(encoder.encode(label), groupKey ?? new Uint8Array(0)), length);
+const REKEY_ENTRIES_PER_TURN = 8;
+const nextTurn = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+async function rekeyEntryV2({ seed, eph, groupId, generation, newKey, member }) {
+  const coins = await rekeyDerived(seed, 'kem', member.groupKey, 32);
+  const kem = ml_kem768.encapsulate(member.mlKem768PublicKey, coins);
+  const dhShared = x25519.getSharedSecret(eph, member.x25519PublicKey);
+  const wrapKey = await rekeyWrapKey({ groupId, generation, kemShared: kem.sharedSecret, dhShared, memberGroupKey: member.groupKey });
+  const nonce = await rekeyDerived(seed, 'nonce', member.groupKey, GROUP_NONCE_BYTES);
+  const wrapped = await seal(wrapKey, nonce, concatBytes(groupId, u32be(generation), member.groupKey), newKey);
+  return concatBytes(member.groupKey, kem.cipherText, nonce, wrapped);
+}
+
+async function rekeyEntryV1({ seed, eph, groupId, generation, newKey, member }) {
+  const coins = await rekeyDerived(seed, 'kem', member.groupKey, 32);
+  const kem = ml_kem768.encapsulate(member.mlKem768PublicKey, coins);
+  const dhShared = x25519.getSharedSecret(eph, member.x25519PublicKey);
+  const wrapKey = await rekeyWrapKey({ groupId, generation, kemShared: kem.sharedSecret, dhShared, memberGroupKey: member.groupKey });
+  const nonce = await rekeyDerived(seed, 'nonce', member.groupKey, GROUP_NONCE_BYTES);
+  const tag = await rekeyEntryTag({ groupId, memberGroupKey: member.groupKey, generation });
+  const wrapped = await seal(wrapKey, nonce, concatBytes(groupId, u32be(generation), tag), newKey);
+  return concatBytes(tag, kem.cipherText, nonce, wrapped);
+}
+
+export async function sealGroupRekeyEnvelope({ groupId, generation, newKey, members, onSkipped = null }) {
   assertBytes('groupId', groupId, GROUP_ID_BYTES);
   assertBytes('newKey', newKey, GROUP_KEY_BYTES);
   if (!Array.isArray(members) || members.length === 0) throw new RangeError('a rekey needs at least one recipient');
-  const eph = ephemeralSecret === undefined ? x25519.utils.randomSecretKey() : assertBytes('ephemeralSecret', ephemeralSecret, 32);
-  const ephPublic = x25519.getPublicKey(eph);
-  const entries = [];
+  const recipients = new Map();
   for (const member of members) {
     try {
-      const memberGroupKey = assertBytes('member.groupKey', member.groupKey, 32);
-      const kem = ml_kem768.encapsulate(assertBytes('member.mlKem768PublicKey', member.mlKem768PublicKey, 1184));
-      const dhShared = x25519.getSharedSecret(eph, assertBytes('member.x25519PublicKey', member.x25519PublicKey, 32));
-      const wrapKey = await rekeyWrapKey({ groupId, generation, kemShared: kem.sharedSecret, dhShared, memberGroupKey });
-      const nonce = randomBytes(GROUP_NONCE_BYTES);
-      const tag = await rekeyEntryTag({ groupId, memberGroupKey, generation });
-      const wrapped = await seal(wrapKey, nonce, concatBytes(groupId, u32be(generation), tag), newKey);
-      entries.push(concatBytes(tag, kem.cipherText, nonce, wrapped));
+      const groupKey = assertBytes('member.groupKey', member.groupKey, 32);
+      if (!groupMemberKeysWrappable(member)) throw new RangeError('keys a rekey cannot wrap to');
+      recipients.set(hex(groupKey), { groupKey, x25519PublicKey: member.x25519PublicKey, mlKem768PublicKey: member.mlKem768PublicKey });
     } catch (error) {
       try { onSkipped?.(member, error); } catch { }
     }
   }
-  if (entries.length === 0) throw new RangeError('a rekey could wrap to no recipient');
-  return concatBytes(
-    encoder.encode('PGR1'), u32be(generation), u32be(entries.length), ephPublic, ...entries,
-  );
+  if (recipients.size === 0) throw new RangeError('a rekey could wrap to no recipient');
+  const sorted = [...recipients.entries()].sort(([x], [y]) => (x < y ? -1 : 1)).map(([, member]) => member);
+  const seed = await rekeySeed({ groupId, generation, newKey });
+  const eph = await rekeyDerived(seed, 'eph', null, 32);
+  const entries = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    if (i > 0 && i % REKEY_ENTRIES_PER_TURN === 0) await nextTurn();
+    entries.push(await rekeyEntryV1({ seed, eph, groupId, generation, newKey, member: sorted[i] }));
+  }
+  return concatBytes(encoder.encode('PGR1'), u32be(generation), u32be(entries.length), x25519.getPublicKey(eph), ...entries);
+}
+
+const X25519_P = 2n ** 255n - 19n;
+const leBig = (bytes) => { let v = 0n; for (let i = bytes.length - 1; i >= 0; i -= 1) v = (v << 8n) | BigInt(bytes[i]); return v; };
+const X25519_SMALL_ORDER = new Set([0n, 1n, X25519_P - 1n,
+  leBig(unhex('e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800')),
+  leBig(unhex('5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157'))]);
+const wrappableMemo = new WeakMap();
+export function groupMemberKeysWrappable(member) {
+  const x = member?.x25519PublicKey;
+  const k = member?.mlKem768PublicKey;
+  if (!(x instanceof Uint8Array) || x.length !== 32 || !(k instanceof Uint8Array) || k.length !== GROUP_MEMBER_MLKEM_BYTES) return false;
+  const known = wrappableMemo.get(k);
+  if (known && known.x === x) return known.ok;
+  const u = leBig(Uint8Array.from(x, (byte, i) => (i === 31 ? byte & 0x7f : byte))) % X25519_P;
+  let ok = !X25519_SMALL_ORDER.has(u);
+  for (let i = 0; ok && i < 1152; i += 3) {
+    const lo = k[i] | ((k[i + 1] & 0x0f) << 8);
+    const hi = (k[i + 1] >> 4) | (k[i + 2] << 4);
+    if (lo >= 3329 || hi >= 3329) ok = false;
+  }
+  wrappableMemo.set(k, { x, ok });
+  return ok;
+}
+
+export function groupRekeyEnvelopeRecipients(envelope) {
+  if (!(envelope instanceof Uint8Array) || envelope.length < 44 || decoder.decode(envelope.subarray(0, 4)) !== 'PGR2') return null;
+  const count = readU32be(envelope, 8);
+  if (envelope.length !== 44 + count * GROUP_REKEY_ENTRY_BYTES_V2) return null;
+  const out = [];
+  for (let i = 0; i < count; i += 1) { const at = 44 + i * GROUP_REKEY_ENTRY_BYTES_V2; out.push(hex(envelope.subarray(at, at + 32))); }
+  return out;
+}
+
+export async function verifyGroupRekeyEnvelope({ groupId, envelope, newKey, pairOf, only = null }) {
+  const valid = new Set();
+  const invalid = new Set();
+  const answer = (ok, extra = {}) => ({ ok, legacy: false, recipients: null, valid, invalid, ...extra });
+  if (!(envelope instanceof Uint8Array) || envelope.length < 44) return answer(false);
+  const magic = decoder.decode(envelope.subarray(0, 4));
+  if (magic !== 'PGR1' && magic !== 'PGR2') return answer(false);
+  const generation = readU32be(envelope, 4);
+  const count = readU32be(envelope, 8);
+  const entryBytes = magic === 'PGR2' ? GROUP_REKEY_ENTRY_BYTES_V2 : GROUP_REKEY_ENTRY_BYTES;
+  if (envelope.length !== 44 + count * entryBytes) return answer(false);
+  let seed;
+  let eph;
+  try {
+    seed = await rekeySeed({ groupId, generation, newKey });
+    eph = await rekeyDerived(seed, 'eph', null, 32);
+  } catch { return answer(false); }
+  const ephPublic = x25519.getPublicKey(eph);
+  let derived = true;
+  for (let i = 0; i < 32; i += 1) if (ephPublic[i] !== envelope[12 + i]) derived = false;
+  if (!derived) return answer(false, { legacy: magic === 'PGR1' });
+  const at = new Map();
+  let recipients = null;
+  if (magic === 'PGR2') {
+    recipients = groupRekeyEnvelopeRecipients(envelope) ?? [];
+    for (let i = 1; i < recipients.length; i += 1) if (!(recipients[i - 1] < recipients[i])) return answer(false, { recipients });
+    recipients.forEach((id, i) => { if (!only || only.has(id)) at.set(id, 44 + i * entryBytes); });
+  } else {
+    if (!only) return answer(false);
+    const byTag = new Map();
+    for (let i = 0; i < count; i += 1) {
+      const tagHex = hex(envelope.subarray(44 + i * entryBytes, 44 + i * entryBytes + GROUP_ENTRY_TAG_BYTES));
+      byTag.set(tagHex, byTag.has(tagHex) ? -1 : 44 + i * entryBytes);
+    }
+    for (const id of only) {
+      const tagHex = hex(await rekeyEntryTag({ groupId, memberGroupKey: unhex(id), generation }));
+      if (!byTag.has(tagHex)) continue;
+      if (byTag.get(tagHex) < 0) { invalid.add(id); continue; }
+      at.set(id, byTag.get(tagHex));
+    }
+  }
+  let unknown = false;
+  let done = 0;
+  for (const [id, offset] of at) {
+    const pair = pairOf(id);
+    if (!pair?.x25519PublicKey || !pair?.mlKem768PublicKey) { unknown = true; continue; }
+    if (done > 0 && done % REKEY_ENTRIES_PER_TURN === 0) await nextTurn();
+    done += 1;
+    let entry;
+    try {
+      const member = { groupKey: unhex(id), x25519PublicKey: pair.x25519PublicKey, mlKem768PublicKey: pair.mlKem768PublicKey };
+      entry = magic === 'PGR2' ? await rekeyEntryV2({ seed, eph, groupId, generation, newKey, member }) : await rekeyEntryV1({ seed, eph, groupId, generation, newKey, member });
+    } catch { invalid.add(id); continue; }
+    let same = entry.length === entryBytes;
+    for (let j = 0; same && j < entry.length; j += 1) if (entry[j] !== envelope[offset + j]) same = false;
+    (same ? valid : invalid).add(id);
+  }
+  return answer(invalid.size > 0 ? false : (unknown ? null : true), { recipients });
+}
+
+export async function groupRekeyEnvelopeNames({ groupId, envelope, memberGroupKeys }) {
+  const out = new Set();
+  const listed = groupRekeyEnvelopeRecipients(envelope);
+  if (listed) {
+    const named = new Set(listed);
+    for (const key of memberGroupKeys ?? []) if (key instanceof Uint8Array && named.has(hex(key))) out.add(hex(key));
+    return out;
+  }
+  if (!(envelope instanceof Uint8Array) || envelope.length < 44 || decoder.decode(envelope.subarray(0, 4)) !== 'PGR1') return out;
+  const generation = readU32be(envelope, 4);
+  const count = readU32be(envelope, 8);
+  if (envelope.length !== 44 + count * GROUP_REKEY_ENTRY_BYTES) return out;
+  const tags = new Set();
+  for (let i = 0; i < count; i += 1) { const at = 44 + i * GROUP_REKEY_ENTRY_BYTES; tags.add(hex(envelope.subarray(at, at + GROUP_ENTRY_TAG_BYTES))); }
+  for (const key of memberGroupKeys ?? []) {
+    if (!(key instanceof Uint8Array) || key.length !== 32) continue;
+    if (tags.has(hex(await rekeyEntryTag({ groupId, memberGroupKey: key, generation })))) out.add(hex(key));
+  }
+  return out;
 }
 
 export async function openGroupRekeyEnvelope({ groupId, envelope, memberGroupKey, x25519SecretKey, mlKem768SecretKey }) {
   assertBytes('envelope', envelope);
   assertBytes('memberGroupKey', memberGroupKey, 32);
   if (envelope.length < 12 + 32) throw new RangeError('rekey envelope is truncated');
+  if (decoder.decode(envelope.subarray(0, 4)) === 'PGR2') {
+    const generation = readU32be(envelope, 4);
+    const count = readU32be(envelope, 8);
+    if (envelope.length !== 44 + count * GROUP_REKEY_ENTRY_BYTES_V2) throw new RangeError('rekey envelope length does not match its count');
+    const ephPublic = envelope.slice(12, 44);
+    const mine = hex(memberGroupKey);
+    for (let i = 0; i < count; i += 1) {
+      const at = 44 + i * GROUP_REKEY_ENTRY_BYTES_V2;
+      if (hex(envelope.subarray(at, at + 32)) !== mine) continue;
+      const kemCipherText = envelope.slice(at + 32, at + 32 + MLKEM768_CIPHERTEXT_BYTES);
+      const nonceAt = at + 32 + MLKEM768_CIPHERTEXT_BYTES;
+      const nonce = envelope.slice(nonceAt, nonceAt + GROUP_NONCE_BYTES);
+      const wrapped = envelope.slice(nonceAt + GROUP_NONCE_BYTES, at + GROUP_REKEY_ENTRY_BYTES_V2);
+      const kemShared = ml_kem768.decapsulate(kemCipherText, assertBytes('mlKem768SecretKey', mlKem768SecretKey, 2400));
+      const dhShared = x25519.getSharedSecret(assertBytes('x25519SecretKey', x25519SecretKey, 32), ephPublic);
+      const wrapKey = await rekeyWrapKey({ groupId, generation, kemShared, dhShared, memberGroupKey });
+      const key = await open(wrapKey, nonce, concatBytes(groupId, u32be(generation), memberGroupKey), wrapped);
+      return { generation, key: assertBytes('unwrapped key', key, GROUP_KEY_BYTES), version: 2 };
+    }
+    return null;
+  }
   if (decoder.decode(envelope.subarray(0, 4)) !== 'PGR1') throw new Error('not a rekey envelope');
   const generation = readU32be(envelope, 4);
   const count = readU32be(envelope, 8);
@@ -721,6 +982,7 @@ export function encodeGroupInviteToken(secret) {
     n: Number(secret.generation),
     ...(secret.name ? { t: String(secret.name) } : {}),
     ...(secret.inviter ? { i: String(secret.inviter) } : {}),
+    ...(Array.isArray(secret.admins) && secret.admins.length > 0 ? { m: secret.admins.slice(0, 32).map(String) } : {}),
     ...(secret.rosterKey ? { r: String(secret.rosterKey) } : {}),
     ...(secret.snapshot ? {
       p: {
@@ -729,6 +991,14 @@ export function encodeGroupInviteToken(secret) {
       },
     } : {}),
     ...(secret.admitted === true ? { a: 1 } : {}),
+    ...(Array.isArray(secret.chain) && secret.chain.length > 0
+      ? { c: secret.chain.slice(0, 8).map((link) => [Number(link.generation), String(link.key), Number(link.epoch)]) }
+      : {}),
+    ...(Number.isFinite(Number(secret.at)) && Number(secret.at) > 0 ? { w: Math.floor(Number(secret.at)) } : {}),
+    ...(typeof secret.for === 'string' && /^[0-9a-f]{64}$/i.test(secret.for) ? { f: secret.for.toLowerCase() } : {}),
+    ...ownerSealOut(secret.ownerSeal),
+    ...(groupRootIn(secret.root) ? { ro: groupRootIn(secret.root) } : {}),
+    ...(Array.isArray(secret.refused) && secret.refused.some((d) => /^[0-9a-f]{16}$/.test(String(d))) ? { x: secret.refused.filter((d) => /^[0-9a-f]{16}$/.test(String(d))).slice(0, 8) } : {}),
   });
   return `${GROUP_INVITE_PREFIX}${B64URL(payload)}`;
 }
@@ -854,7 +1124,7 @@ export function parseGroupAskLink(url) {
 }
 
 export const GROUP_JOIN_PREFIX = 'platho.group.join.v1:';
-export function encodeGroupJoinToken({ groupId, groupKey, wallet, keyId, name = null, x25519PublicKey = null, mlKem768PublicKey = null }) {
+export function encodeGroupJoinToken({ groupId, groupKey, wallet, keyId, name = null, x25519PublicKey = null, mlKem768PublicKey = null, signature = null, heldGeneration = null, heldKey = null, heldEpoch = null, unjudged = null }) {
   const payload = encodeJson({
     v: 1,
     g: typeof groupId === 'string' ? groupId : hex(groupId),
@@ -864,6 +1134,10 @@ export function encodeGroupJoinToken({ groupId, groupKey, wallet, keyId, name = 
     ...(name ? { t: String(name) } : {}),
     ...(x25519PublicKey ? { x: hex(x25519PublicKey) } : {}),
     ...(mlKem768PublicKey ? { m: hex(mlKem768PublicKey) } : {}),
+    ...(signature instanceof Uint8Array && signature.length === 64 ? { s: hex(signature) } : {}),
+    ...(Number.isSafeInteger(heldGeneration) && heldGeneration >= 0 ? { h: heldGeneration } : {}),
+    ...(typeof heldKey === 'string' && /^[0-9a-f]{32}$/.test(heldKey) && Number.isSafeInteger(heldEpoch) && heldEpoch >= 0 ? { f: heldKey, e: heldEpoch } : {}),
+    ...(Array.isArray(unjudged) && unjudged.some((d) => /^[0-9a-f]{16}$/.test(String(d))) ? { u: unjudged.filter((d) => /^[0-9a-f]{16}$/.test(String(d))).slice(0, 8) } : {}),
   });
   return `${GROUP_JOIN_PREFIX}${B64URL(payload)}`;
 }
@@ -882,6 +1156,10 @@ export function parseGroupJoinToken(text) {
       name: groupNameIn(decoded.t),
       x25519PublicKey: decoded.x ? unhex(decoded.x) : null,
       mlKem768PublicKey: decoded.m ? unhex(decoded.m) : null,
+      ...(typeof decoded.s === 'string' && /^[0-9a-f]{128}$/i.test(decoded.s) ? { signature: unhex(decoded.s) } : {}),
+      ...(Number.isSafeInteger(decoded.h) && decoded.h >= 0 ? { heldGeneration: decoded.h } : {}),
+      ...(typeof decoded.f === 'string' && /^[0-9a-f]{32}$/.test(decoded.f) && Number.isSafeInteger(decoded.e) && decoded.e >= 0 ? { heldKey: decoded.f, heldEpoch: decoded.e } : {}),
+      ...(Array.isArray(decoded.u) ? { unjudged: decoded.u.filter((d) => typeof d === 'string' && /^[0-9a-f]{16}$/.test(d)).slice(0, 8) } : {}),
     };
   } catch {
     return null;
@@ -902,6 +1180,7 @@ export function parseGroupInviteToken(text) {
       generation: Number(decoded.n),
       name: groupNameIn(decoded.t),
       inviter: decoded.i ?? null,
+      admins: Array.isArray(decoded.m) ? decoded.m.slice(0, 32).map((a) => String(a).toLowerCase()).filter((a) => /^[0-9a-f]{64}$/.test(a)) : [],
       rosterKey: typeof decoded.r === 'string' ? decoded.r : null,
       snapshot: decoded.p && typeof decoded.p === 'object'
         ? {
@@ -910,6 +1189,15 @@ export function parseGroupInviteToken(text) {
         }
         : null,
       admitted: decoded.a === 1,
+      chain: Array.isArray(decoded.c)
+        ? decoded.c.slice(0, 8).filter((link) => Array.isArray(link) && Number.isInteger(Number(link[0])) && /^[0-9a-f]{64}$/i.test(String(link[1])) && Number.isInteger(Number(link[2])))
+          .map((link) => ({ generation: Number(link[0]), key: String(link[1]).toLowerCase(), epoch: Number(link[2]) }))
+        : [],
+      at: Number.isSafeInteger(decoded.w) && decoded.w > 0 ? decoded.w : 0,
+      refused: Array.isArray(decoded.x) ? decoded.x.filter((d) => typeof d === 'string' && /^[0-9a-f]{16}$/.test(d)).slice(0, 8) : [],
+      for: typeof decoded.f === 'string' && /^[0-9a-f]{64}$/i.test(decoded.f) ? decoded.f.toLowerCase() : null,
+      ...ownerSealIn(decoded.os),
+      root: groupRootIn(decoded.ro),
     };
   } catch {
     return null;

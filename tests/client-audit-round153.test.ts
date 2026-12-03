@@ -731,7 +731,7 @@ describe('client audit round 153', () => {
     const backupRun = lift({
       box, Date: { now: () => clock.t }, plathoWallet: self, groupRuntimeInstance: { list: () => [{ id: 'g1' }] }, publicGroupRuntimeInstance: null,
       groupsRecoveryEntries: (records: any[]) => records.map((r) => ({ g: r.id })), isPublicGroupRecoveryEntry: () => false,
-      groupsRecoveryOverflowIds: new Set(), groupsRecoveryIsStale: (comparable: any[], stored: any[]) => JSON.stringify(comparable) !== JSON.stringify(stored),
+      groupsRecoveryOverflowIds: new Set(), groupsRecoveryIsStale: (comparable: any[], stored: any[]) => JSON.stringify(comparable) !== JSON.stringify(stored), keepStoredRosterKeys: (entries: any[]) => entries, keepEarlierGenerations: (entries: any[]) => entries, keepStoredPointers: (entries: any[]) => entries,
       globalThis: { plathoTonRpcTransport: { runGetMethod: async () => ({}) } },
       readSelfSlotLedger: async () => { events.push('read'); return { trusted: true }; },
       restoreGroupsFromRecoveryIfFresh: async () => {

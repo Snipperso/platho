@@ -168,7 +168,7 @@ describe('R7 — the notepad and the groups blob: read before write', () => {
     const env: Record<string, any> = {
       plathoWallet: { address: WALLET, seed: SEED }, groupRuntimeInstance: { list: () => [{ id: 'g1' }] }, publicGroupRuntimeInstance: null,
       groupsRecoveryEntries: (records: any[]) => records.map((r) => ({ g: r.id })), isPublicGroupRecoveryEntry: () => false,
-      groupsRecoveryOverflowIds: new Set(), groupsRecoveryIsStale: (comparable: any[], stored: any[]) => JSON.stringify(comparable) !== JSON.stringify(stored),
+      groupsRecoveryOverflowIds: new Set(), groupsRecoveryIsStale: (comparable: any[], stored: any[]) => JSON.stringify(comparable) !== JSON.stringify(stored), keepStoredRosterKeys: (entries: any[]) => entries, keepEarlierGenerations: (entries: any[]) => entries, keepStoredPointers: (entries: any[]) => entries,
       globalThis: { plathoTonRpcTransport: { runGetMethod: async () => ({}) } },
       readSelfSlotLedger: async (options: any) => { events.push(`ledger:${options?.only}:${options?.force}`); return { trusted: true }; },
       restoreGroupsFromRecoveryIfFresh: async () => { events.push('restore'); boxAllowed(readClean); if (chainSaysTheSame) boxStored([{ g: 'g1' }]); },

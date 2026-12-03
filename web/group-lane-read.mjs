@@ -1,11 +1,12 @@
 
-import { createConvReadLane } from './conv-lane.mjs?v=145';
-import { groupAvatarKey, groupAvatarLanePublicKey, groupContentKey, groupLanePublicKey } from './crypto/group-lane.mjs?v=8';
+import { createConvReadLane } from './conv-lane.mjs?v=165';
+import { groupAvatarKey, groupAvatarLanePublicKey, groupContentKey, groupLanePublicKey, GROUP_EPOCH_SECONDS } from './crypto/group-lane.mjs?v=16';
 import {
   assembleGroupParts, decodeGroupPayload, groupAvatarHash, groupAvatarSecretIn, openGroupCapsule, GROUP_AVATAR_SENDER, GROUP_KIND,
-} from './group-protocol.mjs?v=32';
+} from './group-protocol.mjs?v=58';
 import { parseBocBase64, readSnakeCellBytes } from './pwa-contract-transactions.mjs?v=60';
-import { recordShardAddressBytesFor, rawAddress } from './shard-address.mjs?v=49';
+import { recordShardAddressBytesFor, rawAddress, feeVaultAddress, feeVaultCodeBoc } from './shard-address.mjs?v=49';
+import { parseTonAddress } from './crypto/platho-crypto.mjs?v=32';
 import { generationForEpochAt } from './cutover-epoch.mjs?v=7';
 
 const bytesToBig = (bytes) => [...bytes].reduce((acc, byte) => (acc << 8n) | BigInt(byte), 0n);
@@ -107,7 +108,40 @@ function cellsFromEntry(entry) {
   };
 }
 
-async function collectWhole({ rows, contentKey, contextFor, onUnreadable }) {
+const vaults = new Map();
+const vaultOf = (payer) => {
+  if (!vaults.has(payer)) {
+    if (vaults.size >= 4096) vaults.clear();
+    vaults.set(payer, (async () => feeVaultAddress(feeVaultCodeBoc(), payer))().catch(() => null));
+  }
+  return vaults.get(payer);
+};
+async function provenPayerOf(copy) {
+  let source = null;
+  try { source = copy?.source ? parseTonAddress(String(copy.source)).raw : null; } catch { source = null; }
+  if (!source) return null;
+  if (!copy.payer) return source;
+  const vault = await vaultOf(String(copy.payer));
+  return vault && vault === source ? String(copy.payer) : null;
+}
+export async function groupRowPayer(row) {
+  const copies = Array.isArray(row?.copies) && row.copies.length > 0 ? row.copies : [row];
+  for (const copy of copies) {
+    const payer = await provenPayerOf(copy);
+    if (payer) return payer;
+  }
+  return null;
+}
+
+export function groupRowStampAtLane(createdAt, epoch) {
+  const at = Number(createdAt);
+  if (!Number.isFinite(at) || at <= 0) return null;
+  const day = Number(epoch);
+  if (!Number.isSafeInteger(day)) return at;
+  return day - Math.floor(at / GROUP_EPOCH_SECONDS) >= 3 ? day * GROUP_EPOCH_SECONDS : at;
+}
+
+async function collectWhole({ rows, contentKey, contextFor, onUnreadable, onPartial = null }) {
   const byMessage = new Map();
   for (const row of rows) {
     const context = contextFor(row);
@@ -122,7 +156,7 @@ async function collectWhole({ rows, contentKey, contextFor, onUnreadable }) {
     }
     const key = `${String(row.address).toLowerCase()}|${opened.msgTag}`;
     if (!byMessage.has(key)) byMessage.set(key, { address: row.address, context, parts: [] });
-    byMessage.get(key).parts.push({ ...opened, createdAt: Number.isFinite(Number(row.createdAt)) && Number(row.createdAt) > 0 ? Number(row.createdAt) : null });
+    byMessage.get(key).parts.push({ ...opened, createdAt: groupRowStampAtLane(row.createdAt, row.epoch), payer: await groupRowPayer(row) });
   }
   const out = [];
   for (const message of byMessage.values()) {
@@ -131,25 +165,35 @@ async function collectWhole({ rows, contentKey, contextFor, onUnreadable }) {
       try { onUnreadable?.(message.address, error); } catch { }
       continue;
     }
-    if (!bytes) continue;
+    if (!bytes) {
+      const low = message.parts.reduce((a, b) => (a.part < b.part ? a : b));
+      const first = Number(low.seq) - Number(low.part);
+      if (message.parts.length < Number(low.parts) && Number.isSafeInteger(first)) {
+        try { onPartial?.(message.address, { first, last: first + Number(low.parts) - 1, seqs: message.parts.map((p) => Number(p.seq)) }); } catch { }
+      }
+      continue;
+    }
     const first = message.parts.reduce((a, b) => (a.part < b.part ? a : b));
     const stamps = message.parts.map((p) => p.createdAt).filter((t) => Number.isFinite(t) && t > 0);
+    const payers = new Set(message.parts.map((p) => p.payer ?? ''));
+    const payer = payers.size === 1 ? (message.parts[0].payer ?? null) : null;
     out.push({
       address: message.address, context: message.context, kind: first.kind, seq: first.seq,
       sentAt: first.sentAt, parts: message.parts.length, bytes,
       createdAt: stamps.length === message.parts.length ? Math.max(...stamps) : null,
+      payer,
     });
   }
   return out;
 }
 
-export function createGroupReadLane({ readMessagesWithSource, readRecordPage = null, nowSec = null, verifyWriteSig = true } = {}) {
-  const conv = createConvReadLane({ readMessagesWithSource, readRecordPage, nowSec, verifyWriteSig, markLimit: 65536 });
+export function createGroupReadLane({ readMessagesWithSource, verifyWriteSig = true } = {}) {
+  const conv = createConvReadLane({ readMessagesWithSource, verifyWriteSig, markLimit: 65536 });
   return {
     shardReadStats: conv.shardReadStats,
     exportMarks: () => conv.exportMarks(),
     importMarks: (entries) => conv.importMarks(entries),
-    forgetShards(addresses) { for (const address of addresses ?? []) conv.forgetShard(address); },
+    forgetShards(addresses, options) { for (const address of addresses ?? []) conv.forgetShard(address, options); },
 
     async buckets({ epochs, memberPublicKeys, boundary }) {
       const all = [];
@@ -159,7 +203,7 @@ export function createGroupReadLane({ readMessagesWithSource, readRecordPage = n
 
     async rosterBuckets(args) { return groupRosterBuckets(args); },
 
-    async readRoster({ rosterKey, groupId, generation, epochs, adminPublicKeys, states = null, knownSeqOf = null, onShardFailed = null, onShardGap = null, onShardRead = null, fullWalk = false, onUnreadable = null, boundary }) {
+    async readRoster({ rosterKey, groupId, generation, epochs, adminPublicKeys, states = null, knownSeqOf = null, onShardFailed = null, onShardGap = null, onShardRead = null, fullWalk = false, onUnreadable = null, onPartial = null, boundary }) {
       const out = [];
       for (const epoch of epochs) {
         const shards = await groupRosterBuckets({ rosterKey, groupId, generation, epochs: [epoch], adminPublicKeys, boundary });
@@ -168,7 +212,7 @@ export function createGroupReadLane({ readMessagesWithSource, readRecordPage = n
         const byAddress = new Map(shards.map((b) => [String(b.address).toLowerCase(), b]));
         const rows = await conv.readIncoming({ shards, epochNow: epoch, windowW: 0, states, knownSeqOf, onShardFailed, onShardGap, onShardRead, fullWalk });
         const whole = await collectWhole({
-          rows, contentKey, onUnreadable,
+          rows, contentKey, onUnreadable, onPartial,
           contextFor: (row) => {
             const bucket = byAddress.get(String(row.address).toLowerCase());
             if (!bucket?.member) return null;
@@ -184,18 +228,18 @@ export function createGroupReadLane({ readMessagesWithSource, readRecordPage = n
           out.push({
             address: message.address, epoch, generation, seq: message.seq, kind: message.kind,
             senderGroupKey: message.context.senderGroupKey, sentAt: message.sentAt, createdAt: message.createdAt ?? null,
-            parts: message.parts, payload, roster: true,
+            parts: message.parts, payload, roster: true, payer: message.payer ?? null,
           });
         }
       }
       return out;
     },
 
-    async readSnapshot({ rosterKey, groupId, pointer, states = null, onShardFailed = null, onUnreadable = null, boundary }) {
+    async readSnapshot({ rosterKey, groupId, pointer, states = null, onShardFailed = null, onShardGap = null, onUnreadable = null, boundary }) {
       if (!pointer?.admin) return null;
       const rows = await this.readRoster({
         rosterKey, groupId, generation: Number(pointer.generation), epochs: [Number(pointer.epoch)],
-        adminPublicKeys: [pointer.admin], states, knownSeqOf: () => 0, fullWalk: true, onShardFailed, onUnreadable, boundary,
+        adminPublicKeys: [pointer.admin], states, knownSeqOf: () => 0, fullWalk: true, onShardFailed, onShardGap, onUnreadable, boundary,
       });
       const want = Number(pointer.seq) || 0;
       const snapshot = rows.find((row) => row.kind === GROUP_KIND.ROSTER && (want === 0 || Number(row.seq) === want))
@@ -276,6 +320,7 @@ export function createGroupReadLane({ readMessagesWithSource, readRecordPage = n
             createdAt: message.createdAt ?? null,
             parts: message.parts,
             payload,
+            payer: message.payer ?? null,
           });
         }
       }

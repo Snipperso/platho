@@ -96,7 +96,7 @@ describe('R55 — a capsule from a day no writer could stamp, a room\'s dropped 
   }, 120_000);
 
   it('R55-ROOM-01: a room\'s message and a public room\'s post are waited out and offered again; a note\'s delete reads the chunks first', () => {
-    expect(app).toContain('{ transport: globalThis.plathoWalletRpcTransport ?? globalThis.plathoTonRpcTransport, awaitOutcome: true })');
+    expect(app).toContain('{ transport: globalThis.plathoWalletRpcTransport ?? globalThis.plathoTonRpcTransport, awaitOutcome: true, ...whole })');
     expect(app).toContain("{ assertAffordable: (extra) => assertWalletGramAtLeast(need + extra, 'group'), awaitOutcome: true });");
     const del = code(sourceBlock(app, 'async function deleteSelfNoteFromUi('));
     const read = del.indexOf("await restoreSelfNotesFromRecovery(await readSelfSlotLedger({ force: true, only: 'notes' }));");

@@ -264,6 +264,95 @@ export function createShardMessagesWithSourceReader({ endpoint, apiKey, fetch: f
   };
 }
 
+export function createShardAcceptedMessagesReader({ endpoint, apiKey, fetch: fetchImpl, limit = 128, opcode = null, strict = false, requestOptions = null } = {}) {
+  const doFetch = fetchImpl ?? globalThis.fetch;
+  if (typeof doFetch !== 'function') throw new Error('shard-rpc: fetch is unavailable');
+  return async (address, { endLt = null, startLt = null, startUtime = null, endUtime = null, opcode: perCall = undefined } = {}) => {
+    const base = resolveEndpoint('transactions', endpoint);
+    const key = resolveApiKey(apiKey);
+    const narrowed = normaliseOpcodes(perCall === undefined ? null : perCall);
+    const wanted = narrowed.length > 0 ? narrowed : opcode;
+    const bound = endLt === null || endLt === undefined ? null : BigInt(endLt);
+    const floor = startLt === null || startLt === undefined ? null : BigInt(startLt);
+    const fromUtime = Number.isFinite(Number(startUtime)) && startUtime !== null ? Math.floor(Number(startUtime)) : null;
+    const toUtime = Number.isFinite(Number(endUtime)) && endUtime !== null ? Math.floor(Number(endUtime)) : null;
+    const url = new URL(base);
+    url.searchParams.set('account', String(address));
+    url.searchParams.set('limit', String(limit));
+    url.searchParams.set('sort', floor !== null ? 'asc' : 'desc');
+    if (floor !== null) url.searchParams.set('start_lt', String(floor));
+    if (bound !== null) url.searchParams.set('end_lt', String(bound));
+    if (fromUtime !== null) url.searchParams.set('start_utime', String(fromUtime));
+    if (toUtime !== null) url.searchParams.set('end_utime', String(toUtime));
+    const headers = { Accept: 'application/json' };
+    if (key) headers['X-API-Key'] = key;
+    const response = await scheduleToncenterHttpRequest(
+      base, key, (signal) => doFetch(url.toString(), { method: 'GET', headers, signal, cache: 'no-store' }), scanRequestOptions(requestOptions));
+    if (!response) {
+      if (strict) throw new Error(`transactions: the request for ${address} did not run (rate-limited or dropped)`);
+      const none = [];
+      Object.defineProperty(none, 'rawCount', { value: 0 });
+      Object.defineProperty(none, 'rawOldestLt', { value: null });
+      return none;
+    }
+    if (!response.ok) throw new Error(`transactions failed with HTTP ${response.status}`);
+    const body = await response.json();
+    const answered = Array.isArray(body?.transactions) ? body.transactions : [];
+    const ltOf = (row) => { try { return row?.lt == null ? null : BigInt(row.lt); } catch { return null; } };
+    if (floor !== null) {
+      let previous = null;
+      for (const row of answered) {
+        const lt = ltOf(row);
+        if (lt === null) continue;
+        if (lt < floor) throw new Error(`transactions: the walk up ${address} was answered below its start_lt`);
+        if (previous !== null && lt < previous) throw new Error(`transactions: the walk up ${address} was answered out of order`);
+        previous = lt;
+      }
+    }
+    const nowOf = (row) => { const n = Number(row?.now ?? row?.utime); return Number.isFinite(n) && n > 0 ? Math.floor(n) : null; };
+    const rows = answered.filter((row) => {
+      const lt = ltOf(row);
+      if (bound !== null && (lt === null || lt > bound)) return false;
+      if (floor !== null && (lt === null || lt < floor)) return false;
+      const at = nowOf(row);
+      if (at !== null && fromUtime !== null && at < fromUtime) return false;
+      if (at !== null && toUtime !== null && at > toUtime) return false;
+      return true;
+    });
+    const out = [];
+    for (const row of rows) {
+      const message = row?.in_msg;
+      const raw = message?.message_content?.body;
+      if (!raw || rowIsForeign(message, wanted)) continue;
+      const aborted = row?.description?.aborted;
+      if (typeof aborted !== 'boolean') throw new Error(`transactions: a row for ${address} says nothing of whether it ran (description.aborted)`);
+      if (aborted) continue;
+      let bodyCell;
+      try { bodyCell = parseBocBase64(raw); } catch { continue; }
+      const lt = ltOf(row);
+      out.push({ bodyCell, source: message?.source ?? null, createdLt: lt === null ? null : String(lt), lt: lt === null ? null : String(lt), createdAt: nowOf(row) });
+    }
+    let rawOldestLt = null;
+    for (const row of rows) { const lt = ltOf(row); if (lt !== null && (rawOldestLt === null || lt < rawOldestLt)) rawOldestLt = lt; }
+    let rawOldestAt = null;
+    let rawNewestAt = null;
+    for (const row of rows) {
+      const at = nowOf(row);
+      if (at === null) continue;
+      if (rawOldestAt === null || at < rawOldestAt) rawOldestAt = at;
+      if (rawNewestAt === null || at > rawNewestAt) rawNewestAt = at;
+    }
+    Object.defineProperty(out, 'rawCount', { value: rows.length });
+    Object.defineProperty(out, 'rawOldestLt', { value: rawOldestLt === null ? null : String(rawOldestLt) });
+    Object.defineProperty(out, 'rawOldestAt', { value: rawOldestAt });
+    Object.defineProperty(out, 'rawNewestAt', { value: rawNewestAt });
+    let rawNewestLt = null;
+    for (const row of rows) { const lt = ltOf(row); if (lt !== null && (rawNewestLt === null || lt > rawNewestLt)) rawNewestLt = lt; }
+    Object.defineProperty(out, 'rawNewestLt', { value: rawNewestLt === null ? null : String(rawNewestLt) });
+    return out;
+  };
+}
+
 export function createShardLastTransactionReader({ endpoint, apiKey, fetch: fetchImpl, requestOptions = null, strict = true } = {}) {
   const doFetch = fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== 'function') throw new Error('shard-rpc: fetch is unavailable');

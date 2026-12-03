@@ -7,7 +7,7 @@ import { buildRecoveryPublishBrowser } from './recovery-publish-browser.mjs?v=10
 import {
   RECOVERY_MAX_SLOTS, GROUPS_NAMED_SLOT_BASE, GROUPS_NAMED_SLOT_COUNT, PREFS_CHUNK_COUNT, prefsChunkSlotIndex, addrKey,
 } from './shard-discovery.mjs?v=110';
-import { groupsRecoveryBytes, parseGroupsRecovery } from './group-store.mjs?v=43';
+import { groupsRecoveryBytes, parseGroupsRecovery } from './group-store.mjs?v=197';
 import { probeActiveAddresses } from './shard-reader.mjs?v=115';
 
 const RS_MAX_BLOB_CELLS = 79;

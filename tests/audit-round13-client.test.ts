@@ -8,7 +8,7 @@ import {
 } from '../web/group-record-store.mjs';
 import { mergeGroupRecordRows, serializeGroupRecord } from '../web/group-store.mjs';
 import { GROUP_KIND } from '../web/group-protocol.mjs';
-import { groupMemberPublicKey, groupMemberSeed } from '../web/crypto/group-lane.mjs';
+import { groupMemberPublicKey, groupMemberSeed, signGroupJoin } from '../web/crypto/group-lane.mjs';
 import { createConvKeyStore } from '../web/conv-key-store.mjs';
 import { generationForUnixSeconds, CUTOVER_EPOCH } from '../web/cutover-epoch.mjs';
 import { bytesToBase64url, generateRandomAtRestKeys, openAtRest, sealAtRest, withAtRestLock } from '../web/at-rest-seal.mjs';
@@ -43,8 +43,10 @@ function identityFor(fill: number) {
 }
 async function candidateFor(fill: number, groupId: Uint8Array) {
   const who = identityFor(fill);
-  const groupKey = groupMemberPublicKey(await groupMemberSeed({ vaultSeed: who.vaultSeed, groupId }));
-  return { groupKey, wallet: who.wallet, keyId: who.keyId, name: who.name, x25519PublicKey: who.x25519PublicKey, mlKem768PublicKey: who.mlKem768PublicKey };
+  const memberSeed = await groupMemberSeed({ vaultSeed: who.vaultSeed, groupId });
+  const groupKey = groupMemberPublicKey(memberSeed);
+  const signature = signGroupJoin({ memberSeed, groupId, wallet: who.wallet, x25519PublicKey: who.x25519PublicKey, mlKem768PublicKey: who.mlKem768PublicKey });
+  return { groupKey, wallet: who.wallet, keyId: who.keyId, name: who.name, x25519PublicKey: who.x25519PublicKey, mlKem768PublicKey: who.mlKem768PublicKey, signature };
 }
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -128,15 +130,16 @@ const textRow = (member: Uint8Array, seq: number, text: string, at = CLOCK - 100
 function roomFor(identity: any, model: ReturnType<typeof modelLane>, extra: any = {}) {
   const clock = { now: CLOCK };
   const handed: any[] = [];
+  const store = createMemoryGroupRecordStore();
   const runtime = createGroupRuntime({
-    store: createMemoryGroupRecordStore(), identity,
+    store, identity,
     send: async () => {}, vaultRouting: async () => ({}), readMessagesWithSource: async () => [],
     readStates: model.readStates, readLastSeq: async () => 0, publishValue: 19_100_000n,
     now: () => clock.now, boundary: TODAY + 1, random: (n: number) => new Uint8Array(n).fill(0x5C), lane: model.lane,
     ...extra,
   });
   const sync = () => runtime.sync({ deliver: async (pass: any) => { handed.push(pass); return true; } });
-  return { runtime, clock, handed, sync };
+  return { runtime, clock, handed, sync, store };
 }
 const textsFrom = (passes: any[], member: Uint8Array) => passes.flatMap((p) => p.messages ?? [])
   .filter((m: any) => hex(m.senderGroupKey) === hex(member)).map((m: any) => `${m.seq}:${m.payload?.text}`);
@@ -206,11 +209,14 @@ describe('R13 the room pass in two halves', () => {
   it('R13-PASS-04: an invite pointing at another admin\'s snapshot seats that admin too — the newcomer reads their roster lane', async () => {
     const model = modelLane();
     const owner = identityFor(0x66);
-    const { runtime } = roomFor(owner, model);
+    const { runtime, sync, store } = roomFor(owner, model);
     const room = await runtime.create({ name: 'two admins' });
     const id = hex(room.groupId);
     const second = await candidateFor(0x67, room.groupId);
     await runtime.admit(id, [second]);
+    await sync();
+    await store.put(id, serializeGroupRecord({ ...runtime.get(id), pendingControl: [] }));
+    await runtime.load();
     await runtime.ensureSnapshot(id);
     const secret = runtime.secretFor(id);
     const handed = { ...secret, snapshot: { ...secret.snapshot, admin: hex(second.groupKey) } };
@@ -241,6 +247,8 @@ describe('R13 the room pass in two halves', () => {
     gate.resolve({ paid: true, at: CLOCK + 20 });
     await pass;
     expect(runtime.get(id)!.members.map((m: any) => hex(m.groupKey)), 'MEASURED before: seated on a payment of the old price').not.toContain(hex(stranger.groupKey));
+    const row = runtime.get(id)!.candidates.find((c: any) => hex(c.groupKey) === hex(stranger.groupKey));
+    expect(row?.paid, 'nor marked paid by it').not.toBe(true);
   }, 30_000);
 
   it('R13-PASS-07: two rows of one lane that claim one seq are both handed by the fold, as the live read hands them', async () => {
@@ -383,7 +391,7 @@ describe('R13 the app — money, holds and what the screen says', () => {
       },
       console: { warn: () => {} },
     };
-    const api = lift(env, [line('const GROUP_ROW_STORE_TRIES'), 'const groupRowStoreRefusals = new WeakMap();', fn('function writeGroupRowToHistory('), fn('async function applyGroupMessagesToThread(')], 'applyGroupMessagesToThread');
+    const api = lift(env, [line('const GROUP_ROW_STORE_TRIES'), 'const groupRowStoreRefusals = new WeakMap();', fn('function writeGroupRowToHistory('), fn('function groupReplyBlockIn('), fn('function groupRowContentFields('), fn('async function applyGroupMessagesToThread(')], 'applyGroupMessagesToThread');
     const thread: any = { messages: [] };
     const record = { self: bytes(1) };
     const row = { epoch: 1, generation: 0, seq: 1, senderGroupKey: bytes(2), payload: { text: 'b-1', sentAt: 1 } };
@@ -422,7 +430,7 @@ describe('R13 the app — money, holds and what the screen says', () => {
     }, [fn('function pricedGenerationMovedAt('), fn('function pricesMovedError('), fn('async function inviteContactToGroup(')], 'inviteContactToGroup');
     await expect(invite('g', { id: 'peer' }, { pricedGeneration: 17 })).rejects.toMatchObject({ code: 'PRICES_MOVED' });
     expect(snapshots, 'MEASURED before: the roster snapshot signed at the clean-18 price').toEqual([]);
-    expect(code(fn('async function openGroupInvitePicker('))).toContain("if (error?.code === 'PRICES_MOVED') break;");
+    expect(code(fn('async function openGroupInvitePicker('))).toContain("if (error?.code === 'PRICES_MOVED' || error?.code === 'GROUP_ROOM_BEHIND') { refusal = error; break; }");
     expect(code(app)).toContain('avatar.pricedGeneration = writeGenerationNow();');
     for (const site of ['async function submitProfileAvatarDirect(', 'async function republishProfileAvatarParts(']) {
       const body = code(fn(site));
@@ -570,7 +578,7 @@ describe('R13 the app — money, holds and what the screen says', () => {
     expect(forget(refused).builtBoc, 'MEASURED before: the room showed a refused write done for ten minutes').toBeUndefined();
     const ambiguous: any = Object.assign(new Error('timeout'), { builtBoc: 'te6' });
     expect(forget(ambiguous).builtBoc).toBe('te6');
-    expect(code(fn('async function buildGroupRuntime('))).toContain('throw forgetUnlandedBroadcast(error);');
+    expect(code(fn('async function buildGroupRuntime('))).toContain('throw forgetUnlandedBroadcast(walletRefusalInAppWords(error));');
     expect(code(fn('async function publishPublicGroupDocument('))).toContain('throw forgetUnlandedBroadcast(error);');
     expect(app).toContain('if (broadcastMayHaveLanded(error)) rememberPendingUsernameMint(username, owner, { clientNonce: error?.builtSeqno ?? null });');
   });

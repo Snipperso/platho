@@ -2,7 +2,7 @@ import { sha256Sync } from './crypto/platho-crypto.mjs?v=32';
 import { readRef, readUint, readerOf } from './intro-codec.mjs?v=4';
 import { ed25519 } from './vendor/@noble/curves/ed25519.js';
 import { beginCell, bytesToBase64, computeCellHashAndDepth, parseBocBase64 } from './pwa-contract-transactions.mjs?v=60';
-import { WALLET_LIST_PAGES, WALLET_NFT_PAGE, assetAttributesOf, assetContentUriOf, assetInfoOf, assetPictureOf, assetText, rawAccount } from './wallet-assets.mjs?v=61';
+import { WALLET_LIST_PAGES, WALLET_NFT_PAGE, assetAttributesOf, assetContentUriOf, assetInfoOf, assetPictureOf, assetText, rawAccount } from './wallet-assets.mjs?v=62';
 import { readTelemintAuction } from './wallet-transfers.mjs?v=25';
 
 export const GETGEMS_SALE_DEPLOYER = '0:39d63083e48f46452ff8a04cd0d3733a90c8be299aa5951b62741759b2c17e0e';

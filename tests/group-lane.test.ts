@@ -4,8 +4,7 @@ import {
   advanceGroupEpoch, createGroupFounding, groupContentKey, groupEpochAt, groupEpochFromSeconds,
   groupAvatarKey, groupAvatarLanePublicKey, groupAvatarLaneSigner,
   groupLaneBlind, groupLanePublicKey, groupLaneSet, groupLaneSigner,
-  groupMemberPublicKey, groupMemberSeed, groupRosterKey, rekeyGroup, verifyGroupLaneSignature,
-} from '../web/crypto/group-lane.mjs';
+  groupMemberPublicKey, groupMemberSeed, groupRosterKey, rekeyGroup, verifyGroupLaneSignature, isRootedGroupId } from '../web/crypto/group-lane.mjs';
 import { ed25519 } from '../web/vendor/@noble/curves/ed25519.js';
 
 
@@ -140,8 +139,8 @@ describe('GROUP-LANE — the key schedule and the blinded member lane', () => {
     expect(ed25519.verify(await signer.sign(message('hello group')), message('hello group'), signer.publicKey)).toBe(true);
 
     expect(hex(await groupAvatarKey(founding.groupId)))
-      .toBe('9ec95039fb000ca43def7856660708dd4e2021ee0c677835c1f7dd160bcac698');
-    expect(hex(laneToday)).toBe('da1342627e5927c868127f2ead772b0fd09b3fd29f8e5bae431981016909919e');
+      .toBe('ed5bf63696dfc6ffd9127cdc1cfee922dcba7259503b6b9a99998b4e14f7f0de');
+    expect(hex(laneToday)).toBe('65a9058a834b4bde5ca8626c971c3633820f4a18c0773288d73abd480ec47515');
   });
 
   it('GL-10: the roster key belongs to the GENERATION — from its first day key, handed on in the invite, replaced by a rekey', async () => {
@@ -157,26 +156,27 @@ describe('GROUP-LANE — the key schedule and the blinded member lane', () => {
     const rosterLane = await groupLanePublicKey({ key: founding.rosterKey, groupId: founding.groupId, memberPublicKey: pubA, epoch: founding.epoch, generation: 0 });
     expect(hex(rosterLane)).not.toBe(hex(await groupLanePublicKey({ ...founding, memberPublicKey: pubA })));
 
-    expect(hex(founding.rosterKey)).toBe('4da455a48bf75ebba3cafe8fa2447a11cd4c9052074a39fc3c555b5ed3f86eb7');
-    expect(hex(rosterLane)).toBe('3c84f0c76a03eb2d4669b77324044d9f9a2ff10459b3547e0a0fc376c4d90b7d');
+    expect(hex(founding.rosterKey)).toBe('bbb679c64af48a240dd38d44a4615c1e79afba71c0a829144ebfd07ef01bc041');
+    expect(hex(rosterLane)).toBe('192b486d0744565a059583235ea8bdd179f287b4876e76829f43446f6c1b9eb9');
   });
 
   it('GL-08: the derivation is PINNED — a silent change to any domain string or step orphans every live group', async () => {
     const { founding, seedA, pubA } = await scene();
-    expect(hex(founding.groupId)).toBe('cabcdd19319e4ee0a216465df2b45557b23f697c9b46e2765d063d5f5d2bc413');
+    expect(hex(founding.groupId)).toBe('50475231edab4730fadd3fa1cd115a801d3c9c8cb5ca3b49d1aec42c4132b494');
+    expect(isRootedGroupId(founding.groupId)).toBe(true);
     expect(founding.epoch).toBe(20833);
-    expect(hex(founding.key)).toBe('1ffc5aae827e8ea108a88f88735f523f80f17e0dd03cad0de7b827df4707278b');
+    expect(hex(founding.key)).toBe('978744e7a583464baae6da92f9ef0e3d0090d7cd91bedc65f0bc33e841a48205');
     expect(hex((await advanceGroupEpoch(founding)).key))
-      .toBe('9a07d00953092bdd90baff8e938d4bb24f99b661c48344016e0ca1597ca0b31e');
-    expect(hex(seedA)).toBe('712cdfcecdd85ee3ad86e830eaeb077ddd14bb1bda4a0b43d2099787197e5731');
-    expect(hex(pubA)).toBe('1578eae89901a249ad531ef9a3e8e722d38eb8965934e3e773c5a149577e0c46');
+      .toBe('599ae7fbd9c5624fba80329560c0cd61a3435866d11010d9463c701a4ee6fdd6');
+    expect(hex(seedA)).toBe('ffc6c83668316a0ef53ff057475730e147e07e99abfa32455738c4d1e25931ae');
+    expect(hex(pubA)).toBe('5ee8bf42ab89ba61bcc4620ca8171862edf3e94d23260c352b6633021a62566a');
     expect(hex(await groupLanePublicKey({ ...founding, memberPublicKey: pubA })))
-      .toBe('25a0b95803c4f98f8d653d2e171e60f4840edc7abfa2d3ecc7138efca4ff7934');
+      .toBe('0b2329be85a7e7e0fff0d9f48aa289af831bc27c8157b91bdce02ed1599613e6');
     expect(hex(await groupContentKey(founding)))
-      .toBe('e563ae57fc2ce069b3dcc4acd365736d6f68a7287359e4773ddc1ce11ddfaae3');
+      .toBe('0070084065b8664d9bc66c785050f191dd80bfe37f146f1d21c2613132fbac9e');
     const signer = await groupLaneSigner({ ...founding, memberSeed: seedA });
     expect(hex(await signer.sign(message('hello group'))))
-      .toBe('5a9efbc21da28fdf601599ccdf82b9f4e91e75388a9db8bbc1177ad84f6862328fed32deb4e0e4451a74609eeda241bc'
-        + '6666ad71b437a87c58b0fada8094b702');
+      .toBe('f2b9e7bb25e5bbae6287f887c83b9ec4e4b3bc4bf2ef166a96f8880be075739c23c8e643bbb8d183098e8548912441f9'
+        + 'c62a1f826b84c808ee9c84b3e4483d0c');
   });
 });

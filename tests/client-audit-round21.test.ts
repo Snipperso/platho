@@ -232,7 +232,7 @@ describe('R21 A3 — a room\'s seq is claimed across windows, and a row is an ec
       groupMemberLabel: () => 'member', localMessageOrderFields: () => ({}), GROUP_SENT_AT_FUTURE_SLACK_MS: 300_000,
       dropGroupMessagesByChainKey: () => 0, console, GROUP_TEXT_MAX_CHARS: 65_536,
     };
-    const apply = lift(env, [fn('async function applyGroupMessagesToThread(thread, record, messages, writes = null) {')], 'applyGroupMessagesToThread');
+    const apply = lift(env, [fn('function groupReplyBlockIn('), fn('function groupRowContentFields('), fn('async function applyGroupMessagesToThread(thread, record, messages, writes = null) {')], 'applyGroupMessagesToThread');
     const self = new Uint8Array(32).fill(7);
     const key = (seq: number) => `20833.0.${'07'.repeat(32)}.${seq}`;
     const thread: any = { id: 'group:x', messages: [

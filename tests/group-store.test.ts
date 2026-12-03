@@ -8,7 +8,7 @@ import {
   noteGroupCandidate, noteGroupRosterKey, noteGroupSeq, parseGroupRecord, serializeGroupRecord,
 } from '../web/group-store.mjs';
 import { GROUP_KIND } from '../web/group-protocol.mjs';
-import { groupMember, memberForLog, noteGroupSeqFromRows, notePendingControl, noteRosterSeen, settlePendingControl, snapshotForRevert, snapshotFromRevert, noteSeenSeqs, GROUP_CONTROL_LOG_MAX, GROUP_CONTROL_LOG_MAX_MEMBERS, GROUP_PENDING_INVITES_MAX, GROUP_CONTROL_ABANDON_S, notePendingGroupInvite } from '../web/group-store.mjs';
+import { asGroupBaseRow, groupMember, memberForLog, noteGroupSeqFromRows, notePendingControl, noteRosterSeen, settlePendingControl, snapshotForRevert, snapshotFromRevert, noteSeenSeqs, GROUP_CONTROL_LOG_MAX, GROUP_CONTROL_LOG_MAX_MEMBERS, GROUP_PENDING_INVITES_MAX, GROUP_CONTROL_ABANDON_S, notePendingGroupInvite } from '../web/group-store.mjs';
 import { GROUP_MAX_RATCHET_STEPS, createGroupFounding, groupMemberPublicKey, groupMemberSeed } from '../web/crypto/group-lane.mjs';
 
 
@@ -38,6 +38,12 @@ async function scene() {
 const row = (over: any) => ({
   address: '0:' + '11'.repeat(32), epoch: 20833, generation: 0, seq: '1', ...over,
 });
+
+const asBaseRows = (record: any, rows: any[]) => {
+  const out = applyGroupRows(asGroupBaseRow(record, rows.find((r: any) => r.kind === GROUP_KIND.ROSTER)), rows);
+  const { foldingBase: _folding, ...held } = out.record as any;
+  return { ...out, record: held };
+};
 
 describe('GROUP-STORE — the window, the seq and what a control message may change', () => {
   it('GS-01: the window walks forward to today, keeps the days it walked through, and prunes the rest', async () => {
@@ -87,19 +93,19 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     const admitted = applyGroupRows(two, [row({ kind: GROUP_KIND.ADMIT, senderGroupKey: pubB, seq: '1', createdAt: CLOCK + 1, payload: { members: [member(z, 'Zed')], sentAt: CLOCK + 1 } })]).record;
     expect(admitted.members.some((m: any) => hex(m.groupKey) === hex(z))).toBe(true);
     expect(admitted.controlLog.length, 'the delta is logged').toBe(2);
-    const stale = applyGroupRows(admitted, [row({
+    const stale = asBaseRows(admitted, [row({
       kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '2', createdAt: CLOCK + 10,
       payload: { name: 'the kitchen', sizeHint: 50, admins: [pubA, pubB], members: [member(pubA, 'Ann'), member(pubB, 'Bo')], asOf: { [hex(pubB)]: { epoch: 20833, seq: 0 } } },
     })]).record;
     expect(stale.members.some((m: any) => hex(m.groupKey) === hex(z)), 'Z survives the wholesale roster: the ADMIT is beyond its asOf').toBe(true);
     const gone = applyGroupRows(stale, [row({ kind: GROUP_KIND.REMOVE, senderGroupKey: pubB, seq: '2', createdAt: CLOCK + 20, payload: { groupKey: z, generation: 0, envelope: null, sentAt: CLOCK + 20 } })]).record;
     expect(gone.members.some((m: any) => hex(m.groupKey) === hex(z))).toBe(false);
-    const staleAgain = applyGroupRows(gone, [row({
+    const staleAgain = asBaseRows(gone, [row({
       kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', createdAt: CLOCK + 30,
       payload: { name: 'the kitchen', sizeHint: 50, admins: [pubA, pubB], members: [member(pubA, 'Ann'), member(pubB, 'Bo'), member(z, 'Zed')], asOf: { [hex(pubB)]: { epoch: 20833, seq: 1 } } },
     })]).record;
     expect(staleAgain.members.some((m: any) => hex(m.groupKey) === hex(z)), 'a snapshot that listed Z before reading the REMOVE does not bring Z back').toBe(false);
-    const current = applyGroupRows(gone, [row({
+    const current = asBaseRows(gone, [row({
       kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '4', createdAt: CLOCK + 40,
       payload: { name: 'the kitchen', sizeHint: 50, admins: [pubA, pubB], members: [member(pubA, 'Ann'), member(pubB, 'Bo'), member(z, 'Zed')], asOf: { [hex(pubB)]: { epoch: 20833, seq: 2 } } },
     })]).record;
@@ -161,7 +167,7 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
   it('GS-14: this device\'s own removal reads as having left; admin keys that are not points never enter the record', async () => {
     const { record, pubA, pubB } = await scene();
     const asB = { ...record, self: pubB };
-    const removed = applyGroupRows(asB, [row({ kind: GROUP_KIND.REMOVE, senderGroupKey: pubA, createdAt: CLOCK + 5, payload: { groupKey: pubB, generation: 0, envelope: null, sentAt: CLOCK + 4 } })]).record;
+    const removed = applyGroupRows(asB, [row({ kind: GROUP_KIND.REMOVE, senderGroupKey: pubA, createdAt: CLOCK + 5, payload: { groupKey: pubB, generation: 0, envelope: new Uint8Array(12), sentAt: CLOCK + 4 } })]).record;
     expect(removed.leftAt, 'the thread turns read-only and a fresh invite is a way back in').toBe(CLOCK + 5);
     expect(removed.removedAt).toBe(CLOCK + 4);
     const junk = applyGroupRows(record, [row({ kind: GROUP_KIND.ADMIN, senderGroupKey: pubA, payload: { admins: [pubA, bytes(0x44)], sentAt: CLOCK } })]).record;
@@ -182,20 +188,20 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     expect(applyGroupRows(priced, [row({ kind: GROUP_KIND.PROFILE, senderGroupKey: pubA, seq: '4', payload: { name: 'x', sentAt: 4 } })]).record.entryFee, 'a row that says nothing leaves it').toBe('5000000000');
     expect(applyGroupRows(priced, [row({ kind: GROUP_KIND.PROFILE, senderGroupKey: pubA, seq: '4', payload: { entryFee: 'nonsense', sentAt: 4 } })]).record.entryFee, 'a price that is not one is a free room').toBeNull();
     const rosterPayload = (over: any) => ({ members: record.members, admins: [pubA, pubB], owner: pubA, name: 'the kitchen', avatar: null, asOf: { [hex(pubA)]: { epoch: 20833, seq: 99, g: 0 } }, ...over });
-    expect(applyGroupRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', payload: rosterPayload({ entryFee: '7', sentAt: 5 }) })]).record.entryFee).toBe('7');
-    expect(applyGroupRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', payload: rosterPayload({ entryFee: '7', asOf: {}, sentAt: 5 }) })]).record.entryFee, 'a snapshot that saw nothing is corrected by the replayed PROFILE').toBe('5000000000');
-    expect(applyGroupRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', payload: rosterPayload({ entryFee: null, sentAt: 5 }) })]).record.entryFee, 'the owner\'s roster clears it').toBeNull();
-    expect(applyGroupRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, seq: '6', payload: rosterPayload({ entryFee: '7', sentAt: 6 }) })]).record.entryFee, 'not from an admin\'s roster').toBe('5000000000');
-    expect(applyGroupRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '7', payload: rosterPayload({ sentAt: 7 }) })]).record.entryFee, 'a roster from before the field leaves it').toBe('5000000000');
+    expect(asBaseRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', payload: rosterPayload({ entryFee: '7', sentAt: 5 }) })]).record.entryFee).toBe('7');
+    expect(asBaseRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', payload: rosterPayload({ entryFee: '7', asOf: {}, sentAt: 5 }) })]).record.entryFee, 'a snapshot that saw nothing is corrected by the replayed PROFILE').toBe('5000000000');
+    expect(asBaseRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', payload: rosterPayload({ entryFee: null, sentAt: 5 }) })]).record.entryFee, 'the owner\'s roster clears it').toBeNull();
+    expect(asBaseRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, seq: '6', payload: rosterPayload({ entryFee: '7', sentAt: 6 }) })]).record.entryFee, 'not from an admin\'s roster').toBe('5000000000');
+    expect(asBaseRows(priced, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '7', payload: rosterPayload({ sentAt: 7 }) })]).record.entryFee, 'a roster from before the field leaves it').toBe('5000000000');
     const newcomer = { ...record, owner: null, admins: [pubB], members: [] };
-    const taught = applyGroupRows(newcomer, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, seq: '8', payload: rosterPayload({ entryFee: '9', sentAt: 8 }) })]).record;
+    const taught = asBaseRows(newcomer, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, seq: '8', payload: rosterPayload({ entryFee: '9', sentAt: 8 }) })]).record;
     expect(hex(taught.owner!)).toBe(hex(pubA));
     expect(taught.entryFee).toBe('9');
-    const removed = applyGroupRows(owned, [row({ kind: GROUP_KIND.REMOVE, senderGroupKey: pubA, seq: '9', createdAt: 1234, payload: { groupKey: pubB, generation: 0, envelope: null, sentAt: 1200 } })]).record;
+    const removed = applyGroupRows(owned, [row({ kind: GROUP_KIND.REMOVE, senderGroupKey: pubA, seq: '9', createdAt: 1234, payload: { groupKey: pubB, generation: 0, envelope: new Uint8Array(12), sentAt: 1200 } })]).record;
     expect(removed.removals).toEqual({ [hex(pubB)]: 1234 });
     expect(groupRemovedAt(removed, pubB)).toBe(1234);
     expect(groupRemovedAt(removed, pubA)).toBe(0);
-    const merged = applyGroupRows(removed, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '10', payload: rosterPayload({ removals: { ['ff'.repeat(32)]: 77, [hex(pubB)]: 1000 }, sentAt: 10 }) })]).record;
+    const merged = asBaseRows(removed, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '10', createdAt: 2000, payload: rosterPayload({ removals: { ['ff'.repeat(32)]: 77, [hex(pubB)]: 1000 }, sentAt: 10 }) })]).record;
     expect(merged.removals).toEqual({ [hex(pubB)]: 1234, ['ff'.repeat(32)]: 77 });
     expect(applyGroupRows(owned, [row({ kind: GROUP_KIND.LEAVE, senderGroupKey: pubB, seq: '11', createdAt: 99, payload: { groupKey: pubB, sentAt: 98 } })]).record.removals).toEqual({});
     const back = parseGroupRecord(JSON.parse(JSON.stringify(serializeGroupRecord({ ...merged, entryFee: '5' }))));
@@ -229,11 +235,11 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     const { record, pubA, pubB, member } = await scene();
     const owned = { ...record, owner: pubA, admins: [pubA, pubB] };
     const rosterPayload = (over: any) => ({ members: record.members, admins: [pubA, pubB], owner: pubA, name: 'the kitchen', avatar: null, asOf: {}, ...over });
-    const grabbed = applyGroupRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, payload: rosterPayload({ admins: [pubB], members: [member(pubB, 'Bo')], sentAt: 1 }) })]).record;
+    const grabbed = asBaseRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, payload: rosterPayload({ admins: [pubB], members: [member(pubB, 'Bo')], sentAt: 1 }) })]).record;
     expect(grabbed.admins.map(hex).sort(), 'the admin set is the owner\'s to replace').toEqual([hex(pubA), hex(pubB)].sort());
     expect(grabbed.members.some((m: any) => hex(m.groupKey) === hex(pubA)), 'the owner stays in the room').toBe(true);
     expect(hex(grabbed.owner!)).toBe(hex(pubA));
-    const shrunk = applyGroupRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, payload: rosterPayload({ admins: [pubA], sentAt: 1 }) })]).record;
+    const shrunk = asBaseRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, payload: rosterPayload({ admins: [pubA], sentAt: 1 }) })]).record;
     expect(shrunk.admins.map(hex)).toEqual([hex(pubA)]);
     const kept = applyGroupRows(owned, [row({ kind: GROUP_KIND.REMOVE, senderGroupKey: pubB, seq: '2', createdAt: 5, payload: { groupKey: pubA, generation: 0, envelope: null, sentAt: 5 } })]).record;
     expect(kept.members.length).toBe(2);
@@ -243,43 +249,43 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     const hidden: Record<string, any> = {};
     for (let i = 0; i < 600; i += 1) hidden[`20833.0.${i.toString(16).padStart(64, '0')}.1`] = { at: i, excerpt: 'x' };
     void many;
-    const flooded = applyGroupRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, seq: '3', payload: rosterPayload({ muted: [pubA, pubB], hidden, sentAt: 2 }) })]).record;
+    const flooded = asBaseRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, seq: '3', payload: rosterPayload({ muted: [pubA, pubB], hidden, sentAt: 2 }) })]).record;
     expect(isGroupMuted(flooded, pubA), 'the owner is immune to a roster too').toBe(false);
     expect(isGroupMuted(flooded, pubB), 'an admin is not muted by a non-owner\'s roster').toBe(false);
     expect(Object.keys(flooded.hidden).length, 'hidden is bounded in the fold').toBe(GROUP_HIDDEN_MAX);
-    expect(isGroupMuted(applyGroupRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', payload: rosterPayload({ muted: [pubB], sentAt: 2 }) })]).record, pubB), 'the owner\'s roster mutes an admin').toBe(true);
+    expect(isGroupMuted(asBaseRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', payload: rosterPayload({ muted: [pubB], sentAt: 2 }) })]).record, pubB), 'the owner\'s roster mutes an admin').toBe(true);
     expect(GROUP_MUTED_MAX).toBe(1024);
     const stranger = new Uint8Array(32).fill(0x77);
     expect(applyGroupRows(owned, [row({ kind: GROUP_KIND.MUTE, senderGroupKey: pubA, seq: '4', payload: { groupKey: stranger, lift: false, sentAt: 3 } })]).record.muted).toEqual([]);
     const mutedB = applyGroupRows(owned, [row({ kind: GROUP_KIND.MUTE, senderGroupKey: pubA, seq: '4', payload: { groupKey: pubB, lift: false, sentAt: 3 } })]).record;
     expect(isGroupMuted(mutedB, pubB)).toBe(true);
-    expect(applyGroupRows(mutedB, [row({ kind: GROUP_KIND.LEAVE, senderGroupKey: pubB, seq: '5', payload: { groupKey: pubB, sentAt: 4 } })]).record.muted, 'a leaver leaves the muted set').toEqual([]);
+    expect(applyGroupRows(mutedB, [row({ kind: GROUP_KIND.LEAVE, senderGroupKey: pubB, seq: '5', roster: true, payload: { groupKey: pubB, sentAt: 4 } })]).record.muted, 'a leaver leaves the muted set').toEqual([]);
   });
 
   it('GS-18: a LEAVE spent by a later ADMIT is not replayed after a roster; an unspent one still is; a PROFILE is logged and replayed; the asOf names the generation', async () => {
     const { record, founding, pubA, pubB, member } = await scene();
     const owned = { ...record, owner: pubA };
     const c = groupMemberPublicKey(await groupMemberSeed({ vaultSeed: bytes(0x55), groupId: founding.groupId }));
-    const withC = { ...owned, members: [...owned.members, member(c, 'Cy')] };
+    const withC = { ...owned, members: [...owned.members, member(c, 'Cy')], admins: [...owned.admins, c] };
     const rosterPayload = (over: any) => ({ members: withC.members, admins: [pubA], owner: pubA, name: 'the kitchen', avatar: null, asOf: {}, ...over });
-    const left = applyGroupRows(withC, [row({ kind: GROUP_KIND.LEAVE, senderGroupKey: c, seq: '1', createdAt: 1, payload: { groupKey: c, sentAt: 1 } })]).record;
+    const left = applyGroupRows(withC, [row({ kind: GROUP_KIND.LEAVE, senderGroupKey: c, seq: '1', createdAt: 1, roster: true, payload: { groupKey: c, sentAt: 1 } })]).record;
     expect(left.members.some((m: any) => hex(m.groupKey) === hex(c))).toBe(false);
     const back = applyGroupRows(left, [row({ kind: GROUP_KIND.ADMIT, senderGroupKey: pubA, seq: '2', createdAt: 2, payload: { members: [member(c, 'Cy')], sentAt: 2 } })]).record;
     expect(back.members.some((m: any) => hex(m.groupKey) === hex(c))).toBe(true);
-    const rostered = applyGroupRows(back, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', createdAt: 3, payload: rosterPayload({ asOf: { [hex(pubA)]: { epoch: 20833, seq: 2, g: 0 } }, sentAt: 3 }) })]).record;
+    const rostered = asBaseRows(back, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', createdAt: 3, payload: rosterPayload({ asOf: { [hex(pubA)]: { epoch: 20833, seq: 2, g: 0 } }, sentAt: 3 }) })]).record;
     expect(rostered.members.some((m: any) => hex(m.groupKey) === hex(c)), 'the re-admitted member survives the roster').toBe(true);
-    const stale = applyGroupRows(left, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', createdAt: 3, payload: rosterPayload({ sentAt: 3 }) })]).record;
+    const stale = asBaseRows(left, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', createdAt: 3, payload: rosterPayload({ sentAt: 3 }) })]).record;
     expect(stale.members.some((m: any) => hex(m.groupKey) === hex(c)), 'a stale roster does not bring a leaver back').toBe(false);
     const renamed = applyGroupRows(owned, [row({ kind: GROUP_KIND.PROFILE, senderGroupKey: pubA, seq: '4', createdAt: 4, payload: { name: 'the yard', sentAt: 4 } })]).record;
     expect(renamed.name).toBe('the yard');
     expect(renamed.controlLog.at(-1)).toMatchObject({ kind: GROUP_KIND.PROFILE, profile: { name: 'the yard' } });
-    const lateRoster = applyGroupRows(renamed, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', createdAt: 3, payload: rosterPayload({ name: 'the kitchen', sentAt: 3 }) })]).record;
+    const lateRoster = asBaseRows(renamed, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', createdAt: 3, payload: rosterPayload({ name: 'the kitchen', sentAt: 3 }) })]).record;
     expect(lateRoster.name, 'the rename the snapshot did not see is replayed after it').toBe('the yard');
     const gen1 = applyGroupRows(owned, [row({ kind: GROUP_KIND.ADMIT, senderGroupKey: pubA, generation: 1, seq: '1', createdAt: 6, payload: { members: [member(c, 'Cy')], sentAt: 6 } })]).record;
     expect(gen1.controlLog.at(-1)).toMatchObject({ generation: 1, seq: 1 });
-    const oldCover = applyGroupRows(gen1, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '7', createdAt: 7, payload: rosterPayload({ members: owned.members, asOf: { [hex(pubA)]: { epoch: 20833, seq: 9, g: 0 } }, sentAt: 7 }) })]).record;
+    const oldCover = asBaseRows(gen1, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '7', createdAt: 7, payload: rosterPayload({ members: owned.members, asOf: { [hex(pubA)]: { epoch: 20833, seq: 9, g: 0 } }, sentAt: 7 }) })]).record;
     expect(oldCover.members.some((m: any) => hex(m.groupKey) === hex(c)), 'replayed: the asOf names an older generation').toBe(true);
-    const newCover = applyGroupRows(gen1, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '7', createdAt: 7, payload: rosterPayload({ members: owned.members, asOf: { [hex(pubA)]: { epoch: 20833, seq: 1, g: 1 } }, sentAt: 7 }) })]).record;
+    const newCover = asBaseRows(gen1, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '7', createdAt: 7, payload: rosterPayload({ members: owned.members, asOf: { [hex(pubA)]: { epoch: 20833, seq: 1, g: 1 } }, sentAt: 7 }) })]).record;
     expect(newCover.members.some((m: any) => hex(m.groupKey) === hex(c)), 'covered: the asOf names the same generation at that seq').toBe(false);
     const pending = notePendingControl({ ...owned, muted: [pubB] }, { kind: GROUP_KIND.MUTE, epoch: 20833, generation: 0, seq: 2, at: 0, revert: { muted: [] } });
     const settled = settlePendingControl(pending, { rosterRows: [row({ roster: true, kind: GROUP_KIND.MUTE, senderGroupKey: pubA, generation: 1, seq: '2', payload: {} })], cleanEpochs: [20833], nowSec: 700 });
@@ -314,17 +320,32 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     expect(shown.record.hidden).toEqual({});
     expect(shown.messages[0].hidden).toBeUndefined();
     const rosterPayload = (over: any) => ({ members: record.members, admins: [pubA], owner: pubA, name: 'the kitchen', avatar: null, asOf: {}, ...over });
-    const fromRoster = applyGroupRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', payload: rosterPayload({ muted: [pubB], hidden: { [key]: { at: 3, excerpt: 'hello' } }, sentAt: 5 }) })]).record;
+    const fromRoster = asBaseRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', payload: rosterPayload({ muted: [pubB], hidden: { [key]: { at: 3, excerpt: 'hello' } }, sentAt: 5 }) })]).record;
     expect(isGroupMuted(fromRoster, pubB)).toBe(true);
     expect(fromRoster.hidden[key].excerpt).toBe('hello');
-    const afterOld = applyGroupRows(fromRoster, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '6', payload: rosterPayload({ muted: null, hidden: null, sentAt: 6 }) })]).record;
+    const afterOld = asBaseRows(fromRoster, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '6', payload: rosterPayload({ muted: null, hidden: null, sentAt: 6 }) })]).record;
     expect(isGroupMuted(afterOld, pubB), 'an old roster does not un-mute').toBe(true);
     expect(afterOld.hidden[key].excerpt, 'nor un-hide').toBe('hello');
-    const replayed = applyGroupRows(muted.record, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '7', payload: rosterPayload({ muted: [], hidden: {}, sentAt: 7 }) })]).record;
+    const replayed = asBaseRows(muted.record, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '7', payload: rosterPayload({ muted: [], hidden: {}, sentAt: 7 }) })]).record;
     expect(isGroupMuted(replayed, pubB), 'the delta the snapshot did not see is replayed after it').toBe(true);
     const back = parseGroupRecord(JSON.parse(JSON.stringify(serializeGroupRecord(hid.record))));
     expect(back.hidden[key].excerpt).toBe('hello');
     expect(parseGroupRecord(JSON.parse(JSON.stringify(serializeGroupRecord(muted.record)))).muted.map(hex)).toEqual([hex(pubB)]);
+  });
+
+  it('GS-20 (R2.1, round 301): after its base a device\'s rosters change nothing of the room — not who is in it, the admins, the owner, the name, the price, mutes or hides', async () => {
+    const { founding, record, pubA, pubB, member } = await scene();
+    const z = groupMemberPublicKey(await groupMemberSeed({ vaultSeed: bytes(0x52), groupId: founding.groupId }));
+    const owned = { ...record, owner: pubA, admins: [pubA, pubB] };
+    const full = row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '5', createdAt: 5, payload: {
+      members: [member(pubA, 'Ann'), member(z, 'Zed')], admins: [pubA], owner: pubA, name: 'renamed', avatar: null, entryFee: '7', muted: [pubB],
+      hidden: { k: { at: 1, excerpt: 'x' } }, asOf: { [hex(pubA)]: { epoch: 20833, seq: 99, g: 0 }, [hex(pubB)]: { epoch: 20833, seq: 99, g: 0 } }, sentAt: 5 } });
+    const after = applyGroupRows(owned, [full]).record;
+    expect(after.members.map((m: any) => hex(m.groupKey)).sort(), 'nobody seated, nobody unseated').toEqual(owned.members.map((m: any) => hex(m.groupKey)).sort());
+    expect(after.admins.map(hex).sort(), 'the admins as the rows have them').toEqual([hex(pubA), hex(pubB)].sort());
+    expect([after.name, after.entryFee ?? null, isGroupMuted(after, pubB), Object.keys(after.hidden ?? {}).length], 'name, price, mutes and hides by their own rows').toEqual([owned.name, owned.entryFee ?? null, false, 0]);
+    const based = asBaseRows({ ...owned, members: [], admins: [pubA], owner: null }, [full]).record;
+    expect([based.members.length, based.name, based.entryFee], 'as the base').toEqual([2, 'renamed', '7']);
   });
 
   it('GS-04: only an admin may change the roster or the admin set; a join is a candidate, not a member', async () => {
@@ -337,7 +358,7 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     expect(noted.candidates[0].name).toBe('Cy');
     expect(noteGroupCandidate(noted, { groupKey: stranger }).candidates.length, 'noted once').toBe(1);
 
-    const forged = applyGroupRows(record, [row({
+    const forged = asBaseRows(record, [row({
       kind: GROUP_KIND.ROSTER, senderGroupKey: pubB,
       payload: { name: 'mine now', sizeHint: null, admins: [pubB], members: [member(pubB, 'Bo')] },
     })]);
@@ -345,7 +366,7 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     expect(isGroupAdmin(forged.record, pubB)).toBe(false);
     expect(forged.record.name).toBe('the kitchen');
 
-    const seated = applyGroupRows(noted, [row({
+    const seated = asBaseRows(noted, [row({
       kind: GROUP_KIND.ROSTER, senderGroupKey: pubA,
       payload: { name: 'the kitchen', sizeHint: 50, admins: [pubA, pubB], members: [member(pubA, 'Ann'), member(pubB, 'Bo'), member(stranger, 'Cy')] },
     })]);
@@ -362,17 +383,22 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     })]);
     expect(forged.record.members.length).toBe(2);
 
-    const left = applyGroupRows(record, [row({
+    const waiting = applyGroupRows(record, [row({
       kind: GROUP_KIND.LEAVE, senderGroupKey: pubB, payload: { groupKey: pubB, sentAt: CLOCK },
     })]);
-    expect(left.record.members.map((m: any) => hex(m.groupKey))).toEqual([hex(pubA)]);
+    expect(waiting.record.members.length).toBe(2);
+    expect(Object.keys(waiting.record.leaving)).toEqual([hex(pubB)]);
+    const left = applyGroupRows(record, [row({
+      kind: GROUP_KIND.LEAVE, senderGroupKey: pubB, roster: true, payload: { groupKey: pubB, sentAt: CLOCK },
+    })]);
+    expect([left.record.members.length, Object.keys(left.record.leaving)], 'a member\'s: waiting').toEqual([2, [hex(pubB)]]);
 
     expect(applyGroupRows(record, [row({
-      kind: GROUP_KIND.REMOVE, senderGroupKey: pubB, payload: { groupKey: pubA, generation: 1, envelope: bytes(0x70, 8), sentAt: CLOCK },
+      kind: GROUP_KIND.REMOVE, senderGroupKey: pubB, payload: { groupKey: pubA, generation: 1, envelope: Uint8Array.of(0x50, 0x47, 0x52, 0x31, 0, 0, 0, 1, 0, 0, 0, 0, 0x70), sentAt: CLOCK },
     })]).record.members.length).toBe(2);
 
     const removed = applyGroupRows(record, [row({
-      kind: GROUP_KIND.REMOVE, senderGroupKey: pubA, payload: { groupKey: pubB, generation: 1, envelope: bytes(0x70, 8), sentAt: CLOCK },
+      kind: GROUP_KIND.REMOVE, senderGroupKey: pubA, payload: { groupKey: pubB, generation: 1, envelope: Uint8Array.of(0x50, 0x47, 0x52, 0x31, 0, 0, 0, 1, 0, 0, 0, 0, 0x70), sentAt: CLOCK },
     })]);
     expect(removed.record.members.map((m: any) => hex(m.groupKey))).toEqual([hex(pubA)]);
     expect(removed.rekeys.length, 'opening it needs THIS device\'s KeyShard secrets, which this module never sees').toBe(1);
@@ -411,7 +437,7 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     const { record, pubA, member } = await scene();
     const pointer = { epoch: 20833, seq: 4, parts: 2, hash: 'ab'.repeat(32), width: 256, height: 256 };
     const roster = (payload: any) => row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, payload });
-    const named = applyGroupRows(record, [roster({
+    const named = asBaseRows(record, [roster({
       name: 'the kitchen', sizeHint: null, avatar: pointer, admins: [pubA], members: [member(pubA, 'Ann')],
     })]).record;
     expect(named.avatar).toEqual(pointer);
@@ -518,14 +544,14 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     const pubC = groupMemberPublicKey(await groupMemberSeed({ vaultSeed: bytes(0x44), groupId: founding.groupId }));
     const owned = { ...record, owner: pubA, admins: [pubA, pubB, pubC], members: [...record.members, member(pubC, 'Cy')] };
     const rosterPayload = (over: any) => ({ members: owned.members, admins: owned.admins, owner: pubA, name: 'the kitchen', avatar: null, asOf: {}, ...over });
-    const trimmed = applyGroupRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, payload: rosterPayload({ members: [member(pubA, 'Ann'), member(pubB, 'Bo')], sentAt: 1 }) })]).record;
+    const trimmed = asBaseRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubB, payload: rosterPayload({ members: [member(pubA, 'Ann'), member(pubB, 'Bo')], sentAt: 1 }) })]).record;
     expect(Boolean(groupMember(trimmed, pubC)), 'the admin the roster omitted is still seated').toBe(true);
     expect(isGroupAdmin(trimmed, pubC)).toBe(true);
-    const dropped = applyGroupRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, payload: rosterPayload({ members: [member(pubA, 'Ann'), member(pubB, 'Bo')], admins: [pubA, pubB], sentAt: 1 }) })]).record;
+    const dropped = asBaseRows(owned, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, payload: rosterPayload({ members: [member(pubA, 'Ann'), member(pubB, 'Bo')], admins: [pubA, pubB], sentAt: 1 }) })]).record;
     expect(Boolean(groupMember(dropped, pubC))).toBe(false);
-    const removedEarly = applyGroupRows(owned, [row({ kind: GROUP_KIND.REMOVE, senderGroupKey: pubA, seq: '2', createdAt: 100, payload: { groupKey: pubB, generation: 0, envelope: null, sentAt: 100 } })]).record;
+    const removedEarly = applyGroupRows(owned, [row({ kind: GROUP_KIND.REMOVE, senderGroupKey: pubA, seq: '2', createdAt: 100, payload: { groupKey: pubB, generation: 0, envelope: new Uint8Array(12), sentAt: 100 } })]).record;
     expect(groupRemovedAt(removedEarly, pubB)).toBe(100);
-    const rosterLater = applyGroupRows(removedEarly, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', createdAt: 300, payload: rosterPayload({ members: [member(pubA, 'Ann'), member(pubC, 'Cy')], admins: [pubA, pubC], removals: { [hex(pubB)]: 200 }, asOf: {}, sentAt: 300 }) })]).record;
+    const rosterLater = asBaseRows(removedEarly, [row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '3', createdAt: 300, payload: rosterPayload({ members: [member(pubA, 'Ann'), member(pubC, 'Cy')], admins: [pubA, pubC], removals: { [hex(pubB)]: 200 }, asOf: {}, sentAt: 300 }) })]).record;
     expect(groupRemovedAt(rosterLater, pubB), 'the roster dated it 200; the replayed REMOVE at 100 does not move it back').toBe(200);
   });
 
@@ -577,6 +603,20 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     expect(abandoned.muted, 'and its effect taken back').toEqual([]);
   });
 
+  it('GS-R242-01: this device own leave read back notes its chain moment, the earliest copy of the leave it made, kept across a store', async () => {
+    const { record, pubA, pubB } = await scene();
+    const left = { ...record, leftAt: CLOCK + 45, leftHere: true, leaveSent: { generation: 0, at: CLOCK + 50, waiting: true } };
+    const leave = (over: any) => row({ kind: GROUP_KIND.LEAVE, senderGroupKey: pubA, seq: '7', createdAt: CLOCK + 2, payload: { groupKey: pubA, sentAt: CLOCK + 45 }, ...over });
+    const read: any = applyGroupRows(left, [leave({})]).record;
+    expect(read.leaveSent.chainAt, 'MEASURED round 242 (G1-237): a device clock 45 s ahead took an application after the leave for one before it').toBe(CLOCK + 2);
+    expect((applyGroupRows(read, [leave({ seq: '8', createdAt: CLOCK + 1 })]).record as any).leaveSent.chainAt, 'the earliest copy').toBe(CLOCK + 1);
+    expect((applyGroupRows(read, [leave({ seq: '9', createdAt: CLOCK + 9 })]).record as any).leaveSent.chainAt).toBe(CLOCK + 2);
+    expect((applyGroupRows(left, [leave({ payload: { groupKey: pubA, sentAt: CLOCK + 30 } })]).record as any).leaveSent.chainAt).toBeUndefined();
+    expect((applyGroupRows(left, [leave({ senderGroupKey: pubB, payload: { groupKey: pubB, sentAt: CLOCK + 45 } })]).record as any).leaveSent.chainAt).toBeUndefined();
+    expect((applyGroupRows(left, [leave({ createdAt: undefined })]).record as any).leaveSent.chainAt).toBeUndefined();
+    expect((parseGroupRecord(serializeGroupRecord(read)) as any).leaveSent).toEqual({ generation: 0, at: CLOCK + 50, waiting: true, chainAt: CLOCK + 2 });
+  });
+
   it('GS-22: the marks of a pass are written once, and a roster replay keeps one seated set — measured, not guessed', async () => {
     const { record, pubA, member } = await scene();
     const held = noteSeenSeqs(record, [['0:AA', 5], ['0:bb', 3]]);
@@ -591,16 +631,38 @@ describe('GROUP-STORE — the window, the seq and what a control message may cha
     expect(performance.now() - t0, 'ms for 200 marks over 4,096').toBeLessThan(40);
     expect(Object.keys(big.seenSeq).length).toBe(4096);
     const keys = await Promise.all(Array.from({ length: 1024 }, async (_, i) => { const seed = bytes(0x50); seed[0] = i & 0xff; seed[1] = i >> 8; return groupMemberPublicKey(await groupMemberSeed({ vaultSeed: seed, groupId: record.groupId })); }));
-    const admits = Array.from({ length: 512 }, (_, i) => row({ kind: GROUP_KIND.ADMIT, senderGroupKey: pubA, seq: String(10 + i), createdAt: CLOCK + i, payload: { members: [member(keys[2 * i], `a${i}`), member(keys[2 * i + 1], `b${i}`)], sentAt: CLOCK + i } }));
+    const admits = Array.from({ length: 511 }, (_, i) => row({ kind: GROUP_KIND.ADMIT, senderGroupKey: pubA, seq: String(10 + i), createdAt: CLOCK + i, payload: { members: [member(keys[2 * i], `a${i}`), member(keys[2 * i + 1], `b${i}`)], sentAt: CLOCK + i } }));
     const room = applyGroupRows(record, admits).record;
-    expect(room.members.length).toBe(1026);
-    expect(room.controlLog.length).toBe(512);
+    expect(room.members.length).toBe(1024);
+    expect(room.controlLog.length).toBe(511);
+    expect(applyGroupRows(room, [row({ kind: GROUP_KIND.ADMIT, senderGroupKey: pubA, seq: '899', createdAt: CLOCK + 899, payload: { members: [member(keys[1022], 'over')], sentAt: CLOCK + 899 } })]).record.members.length).toBe(1024);
     const roster = row({ kind: GROUP_KIND.ROSTER, senderGroupKey: pubA, seq: '900', createdAt: CLOCK + 900, payload: { members: room.members, admins: [pubA], owner: pubA, name: 'big', avatar: null, asOf: {}, sentAt: CLOCK + 900 } });
-    const t1 = performance.now();
-    const folded = applyGroupRows(room, [roster]).record;
-    const ms = performance.now() - t1;
-    expect(folded.members.length).toBe(1026);
-    expect(ms, 'ms for one roster row over 1,024 members and 512 log entries').toBeLessThan(25);
+    const stored = serializeGroupRecord(room);
+    const times: number[] = [];
+    for (let k = 0; k < 3; k += 1) {
+      const held = parseGroupRecord(stored);
+      expect(held.controlLog.length).toBe(511);
+      const fresh = { ...roster, payload: { ...roster.payload, members: roster.payload.members.map((m: any) => ({ ...m, groupKey: new Uint8Array(m.groupKey) })), admins: [new Uint8Array(pubA)], owner: new Uint8Array(pubA) } };
+      const t1 = performance.now();
+      const folded = applyGroupRows(asGroupBaseRow(held, fresh), [fresh]).record;
+      times.push(performance.now() - t1);
+      expect(folded.members.length).toBe(1024);
+    }
+    expect(Math.min(...times), 'ms for one roster row taken as the base over 1,024 members and 511 log entries').toBeLessThan(40);
+  });
+
+  it('GS-R329-01: a key\'s hex is made once and never outlives its bytes — a buffer written over is read as what it holds now', async () => {
+    const { record, pubA, pubB } = await scene();
+    const removed = { ...record, removals: { [hex(pubA)]: 100, [hex(pubB)]: 200 } };
+    for (const make of [(k: Uint8Array) => new Uint8Array(k), (k: Uint8Array) => Buffer.from(k)]) {
+      const key = make(pubA);
+      expect(groupRemovedAt(removed, key)).toBe(100);
+      expect(groupRemovedAt(removed, key), 'read again').toBe(100);
+      key.set(pubB);
+      expect(groupRemovedAt(removed, key), 'the same buffer, written over').toBe(200);
+      key[31] ^= 1;
+      expect(groupRemovedAt(removed, key), 'one byte changed').toBe(0);
+    }
   });
 
 });

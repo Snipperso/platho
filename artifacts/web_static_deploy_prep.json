@@ -1,6 +1,6 @@
 {
   "document": "PLATHO.WEB_STATIC_DEPLOY_PREP.V1",
-  "generatedAt": "2026-11-12T17:06:21.551Z",
+  "generatedAt": "2026-12-02T20:09:51.296Z",
   "mode": "production",
   "domain": "platho.app",
   "outputDir": "C:\\platho\\artifacts\\platho-web-static-production",
@@ -9,23 +9,23 @@
   "noBackendRuntime": true,
   "runtime": {
     "fileCount": 309,
-    "totalBytes": 9113070,
-    "bundleSha256": "8cf7cd08251c1b655f0d997d970ebc6486545e20d17e8799daca4a62a6f6760c",
+    "totalBytes": 9387269,
+    "bundleSha256": "53a4758b1af1d0e6a4bcd381cf9268fe5fb9298f1f740c91b473f1e3e1b4aa1b",
     "files": [
       {
         "path": "app.js",
-        "bytes": 2289724,
-        "sha256": "55557769fe31557e0677956da469bbdf25f6410850769e0f732e502f7e54d4d6"
+        "bytes": 2319359,
+        "sha256": "d0cda57953a5269187ccd2d38784d7e01aa925252c81723d4e8623f27de2a290"
       },
       {
         "path": "asset-communities.mjs",
         "bytes": 7671,
-        "sha256": "47d4eede66d4f0e4c0a34cfc16ea6c62dad0f5597b30f64243deb22c8942691f"
+        "sha256": "ea7a54542022a1f3eb0eb7b1351a6aaf9ebd0e2817c000a5a0ba72fcb3c55f4a"
       },
       {
         "path": "asset-pictures.mjs",
-        "bytes": 109797,
-        "sha256": "e5a49e819729b6141473f0227b03c85174616a177d3d67173570f55448f78157"
+        "bytes": 97428,
+        "sha256": "203876da9246be58ca840aa662b2a1caf4458763069c8d4d10e8f942ae45e5c0"
       },
       {
         "path": "assets/icons/about.svg",
@@ -369,18 +369,18 @@
       },
       {
         "path": "conv-lane-read.mjs",
-        "bytes": 14839,
-        "sha256": "2277febae66ee50235d320c1d474eac6e9f15d23422815d57a9548f5e80174f6"
+        "bytes": 14887,
+        "sha256": "a1d1ed4e4a725210c5cb6dca2f7a01aac7a5e3a22e0e460c754a1a1821c92755"
       },
       {
         "path": "conv-lane-send.mjs",
         "bytes": 8718,
-        "sha256": "5a302d31c9d3c277b4255df9469f15e341c88288994d08b276ae00ee53671e7e"
+        "sha256": "aed00b7d93bd7d1623a911b1866e9e5931b9104c11aeda4d0b5134a1e896b3fb"
       },
       {
         "path": "conv-lane.mjs",
-        "bytes": 16298,
-        "sha256": "54c41401bef7a623e7427ede958edd66864dd57953a15ec5c1776179d6101f1d"
+        "bytes": 15791,
+        "sha256": "20238391a7314f36c963e09ccd851275ca06454d10548966cebd63a179c1c05b"
       },
       {
         "path": "conv-publish-browser.mjs",
@@ -399,8 +399,8 @@
       },
       {
         "path": "crypto/group-lane.mjs",
-        "bytes": 12195,
-        "sha256": "1f78db80597794b2df147004344430f2611f5354673c28d741c8ae7d38f373a4"
+        "bytes": 18232,
+        "sha256": "7cca8c9d6a146398b2edb5feb7431f04f66e75cdd035b6bfcb944708cf943110"
       },
       {
         "path": "crypto/intro-handshake.mjs",
@@ -419,8 +419,8 @@
       },
       {
         "path": "dedust-pools.mjs",
-        "bytes": 48964,
-        "sha256": "8e0f7d849307faf2b5290a1425ff7b631c80c231953c7e82d35361494eb390a5"
+        "bytes": 40539,
+        "sha256": "b9cfbcaeb7a366390b1bd8c0bc3010a7a6b2218456ea099048595fae5878a790"
       },
       {
         "path": "device-secret-store.mjs",
@@ -700,7 +700,7 @@
       {
         "path": "frozen-account.mjs",
         "bytes": 8922,
-        "sha256": "6626418f17d0626b75978e2eeb45859e14c9a18af859b30c179c01e72c3f76ce"
+        "sha256": "3fc4918399c7ae8ca34cc5a4f0be2405b96d16798658b3afa5426898d5e901b4"
       },
       {
         "path": "group-entry-fee.mjs",
@@ -709,18 +709,18 @@
       },
       {
         "path": "group-lane-read.mjs",
-        "bytes": 13335,
-        "sha256": "4e33353b7cc36676cc5f9819d0e32167747f8f9e04348938419fc3e298a53883"
+        "bytes": 15273,
+        "sha256": "1044e9c78f7ec87b3833aeb389649d7b1a2bdb8aabf3b1f21974a389e5c43762"
       },
       {
         "path": "group-lane-send.mjs",
-        "bytes": 4985,
-        "sha256": "cf02fb79ceea96faf195b68e946525586a05e326acc6a1417861ee84ca9c7c5a"
+        "bytes": 4986,
+        "sha256": "a604b64c8b3d5c154fc47b8555e355cc9e9ae85ed6a0003159885de49210a22f"
       },
       {
         "path": "group-protocol.mjs",
-        "bytes": 41373,
-        "sha256": "65c181748e773d0744a2e21cd31445e2efbfff4ecc4e0921be67673d042f84ef"
+        "bytes": 59695,
+        "sha256": "e4e6ede5783c2792b3751fc8c9dfb4d815ca8a3434bb6d72bbef2e5e161c3a38"
       },
       {
         "path": "group-record-store.mjs",
@@ -729,28 +729,28 @@
       },
       {
         "path": "group-runtime.mjs",
-        "bytes": 84300,
-        "sha256": "cb6f3a2b1c53554d3c3f2ff48760628ce2f57a8d5e040f5c0d24c33a21b508d9"
+        "bytes": 169885,
+        "sha256": "2584d786fa32f35468f54ccaaf8e553462ff8d3291a63be9f0d409d600db152e"
       },
       {
         "path": "group-store.mjs",
-        "bytes": 63064,
-        "sha256": "08caf51702e5521f82aa04349ef67d11ef6085f0922feb78b4c9b44b5cbce03c"
+        "bytes": 206362,
+        "sha256": "23e2959195ea2d4bcad0a30db2cda55e6081f9308d9af269c0e179685140b35b"
       },
       {
         "path": "i18n-strings.mjs",
-        "bytes": 1506043,
-        "sha256": "91886d9041c59c1b7885139ab4b844c3ed7f5b5cc59c93ef1943e401a1b11e71"
+        "bytes": 1524752,
+        "sha256": "491c4fe2d1d19eef73065dd5b0ada70b3c16546003ef0f9e0fbdbeab54202ff6"
       },
       {
         "path": "i18n.mjs",
         "bytes": 3559,
-        "sha256": "568d2e02ebf485397456aa6f36c3061baf49e744e331bacda4bfc88528a4f9db"
+        "sha256": "3ef82bb84bd2b8393181f9958ec2c4d50980eca3b7100c5f9850e9179a8dc7f3"
       },
       {
         "path": "index.html",
         "bytes": 84190,
-        "sha256": "7aba8eb0501417ce6a1ea282c2ae0e54cca2451504861d4b14f1839d358fee9f"
+        "sha256": "5fb3860994ac0c6250d641a8a68fb8fe636293cf32b40db2f4f3a51094451f2c"
       },
       {
         "path": "intro-bucket.mjs",
@@ -770,12 +770,12 @@
       {
         "path": "intro-lane-send.mjs",
         "bytes": 3463,
-        "sha256": "634c827d214fbe97e869845c788ee34b10497afa3c330d50aeeb65fb332ad1fb"
+        "sha256": "5321b81c663cd5fe27e480ec79e5c90c8a3742b27e0ec286e3dfff3fa77abe50"
       },
       {
         "path": "intro-lane.mjs",
         "bytes": 2296,
-        "sha256": "973870b2777a6f8d81d766729ed7a8a41124edbc15416ed8200b15ee221ef16d"
+        "sha256": "075ed2df25c7a7288dc266124bff1e5660e2335fb41534f74818eb0b30d14b3a"
       },
       {
         "path": "intro-publish-browser.mjs",
@@ -879,13 +879,13 @@
       },
       {
         "path": "nft-collections.mjs",
-        "bytes": 62700,
-        "sha256": "e32f4ce37122a1f889f677e0b08517c1a9822ec25e4e3116952e014ea1f7089b"
+        "bytes": 65741,
+        "sha256": "b1a0ae887f276278ed87b81f67007e3cae0de34b5c0b879d1c749fea5955adda"
       },
       {
         "path": "nft-market.mjs",
         "bytes": 42348,
-        "sha256": "513e39581273dc5ab4e2de47fb03d38a70c2a2aedaa3c6a56f316cf13c00375d"
+        "sha256": "99726b6127b4b3e4d06ad1c0cfb5680e8b584a22504b966710da870d68a75b1f"
       },
       {
         "path": "notes-lane.mjs",
@@ -904,8 +904,8 @@
       },
       {
         "path": "pool-activity.mjs",
-        "bytes": 38782,
-        "sha256": "b2eae581c7e1c6532af61256ac4b8bc38d99023be7bcb5079af8cecff9df106a"
+        "bytes": 32860,
+        "sha256": "42340c45a02b9bf3e0f0b7daf6b5c4b59b42a136db8c4db2d8028c5c4c700df4"
       },
       {
         "path": "pool-state.mjs",
@@ -935,7 +935,7 @@
       {
         "path": "public-channel-subscriptions.mjs",
         "bytes": 34185,
-        "sha256": "b23f46f5b7e7133a694d07fe447e54b14625682260da565e3993fe9941b6366c"
+        "sha256": "61de37075b5ff75298318e25f63aa74254a3a3a2123381c475c21a2e9620cbed"
       },
       {
         "path": "public-group-protocol.mjs",
@@ -944,18 +944,18 @@
       },
       {
         "path": "public-group-runtime.mjs",
-        "bytes": 46617,
-        "sha256": "d8663e18e696850cf56e5d1aa913cf07bc14eaade3c2025bfe562857c39552ec"
+        "bytes": 47097,
+        "sha256": "89284b77101207f268549a456ae8ecf91f8819e4d2f9498682835824b9f2eeb2"
       },
       {
         "path": "public-lane-send.mjs",
         "bytes": 7130,
-        "sha256": "29f4ac8c2bdeb69b8856cff955d542b1a4de1a1c872926142ffd0419758b5a6c"
+        "sha256": "632996ec8b027fd8b1f896e9a25c8cc2dbca5d33deb4c8530f64522334e7068f"
       },
       {
         "path": "public-lane.mjs",
         "bytes": 40839,
-        "sha256": "54dc9b387588bebf1348ce2faf19dc3276da794cb191b01a039ef31218018363"
+        "sha256": "accf3157e6b1cf28997af9dd34d9c8e0b42a0e50a81547047f6db4cc6751b721"
       },
       {
         "path": "public-publish-browser.mjs",
@@ -995,7 +995,7 @@
       {
         "path": "recipient-identities.mjs",
         "bytes": 10014,
-        "sha256": "99d7474c61327f4efc336fc59bb6faae953aba161541e7664afc64cec6f6cc26"
+        "sha256": "c983ddd81ce1c9fe1be97766d847a4b9cd117b1792b496047642b2bab5f2fc7d"
       },
       {
         "path": "recovery-blob.mjs",
@@ -1004,8 +1004,8 @@
       },
       {
         "path": "recovery-lane.mjs",
-        "bytes": 12909,
-        "sha256": "d1ee909a97419b367fe63594bac4b577b10c355040f0811134ca17cd5bafe073"
+        "bytes": 12910,
+        "sha256": "4e7347fe80e42633a22457e2f6d2fdc24466580de3eeed2f0130cb6c1db14186"
       },
       {
         "path": "recovery-publish-browser.mjs",
@@ -1045,7 +1045,7 @@
       {
         "path": "shard-debt.mjs",
         "bytes": 7182,
-        "sha256": "ee2ae4d63ede6412251d7c574bce47c24d33681423e6cbd095110ef77e56622b"
+        "sha256": "84d9fee9c12f551190e8349d81510b8e54a0859a49e9adcd40ba2f6539d03450"
       },
       {
         "path": "shard-discovery.mjs",
@@ -1059,8 +1059,8 @@
       },
       {
         "path": "shard-rpc.mjs",
-        "bytes": 15981,
-        "sha256": "4d5493a309a3e0d96499525f3f5d54b7bfd0135a3bdd3f3d4649467618ee0652"
+        "bytes": 21264,
+        "sha256": "540d241cfdc55a2c10fac8c594643add5b9305623b0bb2300e2851c7d846372e"
       },
       {
         "path": "storage-resecure.mjs",
@@ -1069,23 +1069,23 @@
       },
       {
         "path": "styles.css",
-        "bytes": 226616,
-        "sha256": "fd3cbb5c3f262c01f1dbc202d60a762cbda7ac13b00b64ad47072da3d7540b7c"
+        "bytes": 227098,
+        "sha256": "6070ee997bf097b7f8a9ac21d5fe78b8960fcf32b662e4662e5627a8bfc05ffd"
       },
       {
         "path": "sw.js",
-        "bytes": 14249,
-        "sha256": "4364c9a652c59abe87a1c87f308c8bf1cf744a27456a90337d970aa197b6f38e"
+        "bytes": 14254,
+        "sha256": "399e9a4b5983974a08b339c1c311fba9244791d38f55cbd806e4e68ea7a20a88"
       },
       {
         "path": "swap-pools.mjs",
-        "bytes": 79588,
-        "sha256": "28351496fb08625b10cbd92586157b3675f02d294256649b9ffcd440e6cfbf47"
+        "bytes": 67313,
+        "sha256": "42504985d42fee837fecec5e71766c4ed3698c6d5ccd6097e296afd88b4512cb"
       },
       {
         "path": "swap-routes.mjs",
         "bytes": 7035,
-        "sha256": "4584e930a25f4cd15e3527e8d8eef579e08ef20878a5fa3ae6e3b73e33595007"
+        "sha256": "8ea1ee1423b904848d12af075cc6127984de253e69f0078fe42c974b01bdcd29"
       },
       {
         "path": "telegram-gift-nfts.mjs",
@@ -1145,7 +1145,7 @@
       {
         "path": "vault-account.mjs",
         "bytes": 13618,
-        "sha256": "df44c78e95e1f0659aba23e1bbb6954617b5b59698448ba6f367b1af0bdcd94c"
+        "sha256": "d5e4675ab8be7725187f5694a4e1263644b7e6f383e1e499b97e4d3e10c98ebb"
       },
       {
         "path": "vendor/@jsquash/webp/LICENSE",
@@ -1519,13 +1519,13 @@
       },
       {
         "path": "verified-assets.mjs",
-        "bytes": 112351,
-        "sha256": "cd9ab461774d9acb517f29d845276c66a124aa386085f0960542bb3227d4663e"
+        "bytes": 113183,
+        "sha256": "c6863396d6a828a5265ae59829e474e89b091643dbf15175a98453e299d655be"
       },
       {
         "path": "wallet-assets.mjs",
         "bytes": 48032,
-        "sha256": "f42a542b59664dfe04367e24153b08a0eb8dada3ab7f7b0d44f13d0cb7d77b9f"
+        "sha256": "a05cf0eb92d3136098394172ce3e2e301a2b58a467099d00537c397a0d00b118"
       },
       {
         "path": "wallet-keyring.mjs",
@@ -1540,12 +1540,12 @@
       {
         "path": "wallet-swap-dedust.mjs",
         "bytes": 9465,
-        "sha256": "73583f3adb0184027fcd21ee84e5c3d156a86fe64980775aa26e19b6e33e5856"
+        "sha256": "9357bc1bf3de638ad9fff9afa5224cc564f8b824065cda94ca167ac259b3fff9"
       },
       {
         "path": "wallet-swap.mjs",
         "bytes": 9150,
-        "sha256": "ddbd936eabcae048e0ae22a7acd2691b69ece76b2dc473abb8733e0f164ecded"
+        "sha256": "98c7ff39cc75186e7a050e0af8d256e56ac06ecd34fb5b3c1e3629257d6eb3e7"
       },
       {
         "path": "wallet-transfers.mjs",

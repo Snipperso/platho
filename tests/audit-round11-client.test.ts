@@ -457,7 +457,6 @@ describe('R11 ui — what the screen says', () => {
       expect(strings['common.balanceNeededShort'], locale).toContain('{available} GRAM');
       expect(strings['composer.needHoldStatusUpTo'], locale).toContain('{cost}');
       expect(strings['group.removeConfirmCut'], locale).toBeTruthy();
-      expect(strings['group.removeConfirmKeep'], locale).toBeTruthy();
     }
     expect(I18N_STRINGS.en['avatar.setFee']).toContain('needed on the balance');
     expect(I18N_STRINGS.ru['common.balanceNeededValue']).toContain('\u043b\u0438\u0448\u043d\u0435\u0435 \u0432\u0435\u0440\u043d\u0451\u0442\u0441\u044f');
@@ -484,7 +483,7 @@ describe('R11 ui — what the screen says', () => {
     }, [fn('function composerCostAndHoldLine(')], 'composerCostAndHoldLine');
     expect(line({ cost: 7n, hold: 10n, upTo: true }).text.startsWith('composer.needHoldStatusUpTo')).toBe(true);
     expect(line({ cost: 7n, hold: 10n }).text.startsWith('composer.needHoldStatus|')).toBe(true);
-    expect(code(app)).toContain("hint: () => joinHintSentences(t(result.cutReading === true ? 'group.removeConfirmCut' : 'group.removeConfirmKeep'),");
+    expect(code(app)).toContain("hint: () => joinHintSentences(t('group.removeConfirmCut'), priceLine()),");
   });
 
   it('R11-U10: the RPC key field has a label of its own and a placeholder that fits', () => {

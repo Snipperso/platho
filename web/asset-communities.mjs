@@ -1,7 +1,7 @@
 
 import { normalizeProfileGroupAbout } from './capsule-part-policy.mjs?v=24';
 import { parseTonAddress, sha256Sync } from './crypto/platho-crypto.mjs?v=32';
-import { parseGroupAskToken, GROUP_ASK_PREFIX } from './group-protocol.mjs?v=32';
+import { parseGroupAskToken, GROUP_ASK_PREFIX } from './group-protocol.mjs?v=58';
 import { parsePublicGroupJoinToken } from './public-group-protocol.mjs?v=11';
 
 const encoder = new TextEncoder();

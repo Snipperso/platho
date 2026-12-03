@@ -63,13 +63,13 @@ describe('CONV-FULL-WALK-DEPTH', () => {
     expect(APP, 'the depth decision must name all three').toMatch(
       /const deepWalk = forceFull\s*\|\| \(\(plan\.cold === true \|\| convDeepWalkPending\.has\(convKey\)\) && !convDeepWalkHeldBack\(convKey\)\);/,
     );
-    expect(APP, 'and both depth knobs must key off it').toMatch(/knownSeqOf: deepWalk \? \(\) => 0 : convBucketSeqHighWater,/);
+    expect(APP, 'the mark lent: the rescan holds nothing').toMatch(/knownSeqOf: forceFull \? \(\) => 0 : convBucketReadThrough,/);
     expect(APP, 'and both depth knobs must key off it').toMatch(/fullWalk: deepWalk,/);
     expect(APP, 'the plan must carry cold to the read loop').toMatch(/allPlans\.push\(\{ peerKeyId, peerWallet: record\.peerWallet \?\? null, windowW, rootShards, cold \}\);/);
   });
 
   it('CFW-04: a shard that outruns the reader is REPORTED short, on every pass, not warned about once', async () => {
-    const total = 900;
+    const total = 1500;
     const rows: any[] = [];
     for (let seq = 1; seq <= total; seq += 1) rows.push({ seq, createdLt: BigInt(seq) });
 
@@ -77,7 +77,11 @@ describe('CONV-FULL-WALK-DEPTH', () => {
     const lane = createConvReadLane({
       verifyWriteSig: false,
       readMessagesWithSource: async (_address: string, options: any = {}) => {
-        calls.push(options?.endLt ?? null);
+        calls.push(options?.endLt ?? (options?.startLt != null ? `up:${options.startLt}` : null));
+        if (options?.startLt != null) {
+          const startLt = BigInt(options.startLt);
+          return rows.filter((r) => r.createdLt >= startLt).slice(0, PAGE).map((r) => ({ bodyCell: bodyForSeq(r.seq), createdLt: String(r.createdLt) }));
+        }
         const endLt = options?.endLt == null ? null : BigInt(options.endLt);
         const visible = endLt === null ? rows : rows.filter((r) => r.createdLt <= endLt);
         return visible.slice(-PAGE).reverse().map((r) => ({
@@ -88,9 +92,9 @@ describe('CONV-FULL-WALK-DEPTH', () => {
 
     const gaps: any[] = [];
     const failures: any[] = [];
-    const read = async (knownMark: number, fullWalk: boolean) => {
+    const read = async (knownMark: number, fullWalk: boolean, { rescan = false } = {}) => {
       gaps.length = 0; failures.length = 0; calls.length = 0;
-      lane.forgetShard(SHARD_ADDRESS);
+      lane.forgetShard(SHARD_ADDRESS, rescan ? {} : { keepCursor: true });
       return lane.readIncoming({
         kRoot: KROOT, selfKeyId: SELF, peerKeyId: PEER, epochNow: EPOCH, windowW: 0,
         shards: [{ epoch: EPOCH, dir: 0, bucketKey: 1n, writePublicKey: new Uint8Array(32), address: SHARD_ADDRESS }],
@@ -107,14 +111,20 @@ describe('CONV-FULL-WALK-DEPTH', () => {
     expect(gaps[0].info.known).toBe(5);
     const seqs = first.map((entry: any) => Number(entry.seq)).sort((a: number, b: number) => a - b);
     expect(seqs[seqs.length - 1], 'the newest body is there').toBe(total);
-    expect(seqs[0], 'and everything below the cap is not').toBeGreaterThan(6);
-    expect(gaps[0].info.oldest, 'the gap names where it stopped').toBe(seqs[0]);
+    expect(seqs[0], 'the walk starts at the first record').toBe(1);
+    expect(seqs.includes(800), 'and what lies between the walk and the page under the window is not').toBe(false);
+    expect(gaps[0].info.explored, 'the gap names where the walk stands').toBe('512');
+    expect(gaps[0].info.safeSeq, 'and the highest seq read with no hole under it').toBe(512);
 
     const second = await read(5, false);
     expect(gaps, 'the second pass must report it too').toHaveLength(1);
-    expect(second.length, 'and return the same short window').toBe(first.length);
+    expect(gaps[0].info.explored, 'higher than the first pass reached').toBe('1024');
+    expect(second.length, 'every body the caller does not hold is handed again').toBeGreaterThan(seqs.length);
+    const third = await read(5, false);
+    expect(gaps, 'the third pass meets the window: no gap').toHaveLength(0);
+    expect(third.length, 'every body above the caller\u2019s mark (seq 5) is handed, those of earlier passes again (R9-GAP-03)').toBe(total - 5);
 
-    const deep = await read(0, true);
+    const deep = await read(0, true, { rescan: true });
     expect(gaps, 'a full walk that reached the first record has no gap').toHaveLength(0);
     const deepSeqs = deep.map((entry: any) => Number(entry.seq));
     expect(Math.min(...deepSeqs), 'it descended to the first record').toBe(1);

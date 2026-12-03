@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createGroupRuntime } from '../web/group-runtime.mjs';
 import { createMemoryGroupRecordStore } from '../web/group-record-store.mjs';
-import { currentGroupEpoch } from '../web/group-store.mjs';
+import { currentGroupEpoch, serializeGroupRecord } from '../web/group-store.mjs';
 import { GROUP_KIND } from '../web/group-protocol.mjs';
-import { groupMemberPublicKey, groupMemberSeed } from '../web/crypto/group-lane.mjs';
+import { groupMemberPublicKey, groupMemberSeed, signGroupJoin } from '../web/crypto/group-lane.mjs';
 import { x25519 } from '../web/vendor/@noble/curves/ed25519.js';
 import { ml_kem768 } from '../web/vendor/@noble/post-quantum/ml-kem.js';
 import { sourceBlock } from './helpers/source';
@@ -27,8 +27,10 @@ function identityFor(fill: number) {
 
 async function candidateFor(fill: number, groupId: Uint8Array) {
   const who = identityFor(fill);
-  const groupKey = groupMemberPublicKey(await groupMemberSeed({ vaultSeed: who.vaultSeed, groupId }));
-  return { groupKey, wallet: who.wallet, keyId: who.keyId, name: who.name, x25519PublicKey: who.x25519PublicKey, mlKem768PublicKey: who.mlKem768PublicKey };
+  const memberSeed = await groupMemberSeed({ vaultSeed: who.vaultSeed, groupId });
+  const groupKey = groupMemberPublicKey(memberSeed);
+  const signature = signGroupJoin({ memberSeed, groupId, wallet: who.wallet, x25519PublicKey: who.x25519PublicKey, mlKem768PublicKey: who.mlKem768PublicKey });
+  return { groupKey, wallet: who.wallet, keyId: who.keyId, name: who.name, x25519PublicKey: who.x25519PublicKey, mlKem768PublicKey: who.mlKem768PublicKey, signature };
 }
 
 function deferred<T = void>() {
@@ -109,8 +111,9 @@ function roomFor(identity: any, model: ReturnType<typeof modelLane>, extra: any 
   const sent: any[] = [];
   const clock = { now: CLOCK };
   const handed: any[] = [];
+  const store = createMemoryGroupRecordStore();
   const runtime = createGroupRuntime({
-    store: createMemoryGroupRecordStore(),
+    store,
     identity,
     send: async (messages: any[]) => { sent.push(...messages); },
     vaultRouting: async () => ({}),
@@ -125,7 +128,7 @@ function roomFor(identity: any, model: ReturnType<typeof modelLane>, extra: any 
     ...extra,
   });
   const sync = (options: any = {}) => runtime.sync({ deliver: async (pass: any) => { handed.push(pass); return options.keep ?? true; } });
-  return { runtime, sent, clock, handed, sync };
+  return { runtime, sent, clock, handed, sync, store };
 }
 
 const todayOf = (record: any) => record.epochs.find((e: any) => Number(e.epoch) === TODAY && Number(e.generation) === Number(currentGroupEpoch(record).generation));
@@ -246,7 +249,7 @@ describe('R12 avail-5 — a room\'s pass reads with no lock held and folds under
     expect(todayOf(runtime.get(id)!).read).toBe(true);
   }, 30_000);
 
-  it('R12-AV5-06: the door\'s payments are asked with no lock held, and a payment found is acted on for the person still waiting', async () => {
+  it('R12-AV5-06: the door\'s payments are asked with no lock held, and a payment found is noted for the person still waiting', async () => {
     const model = modelLane();
     const owner = identityFor(0x4A);
     let answer: any = { paid: false, at: null };
@@ -267,7 +270,8 @@ describe('R12 avail-5 — a room\'s pass reads with no lock held and folds under
     expect(await waitedOn(runtime.say(id, 'while the chain is asked')), 'a message does not wait for the door\'s getters').toBe('left');
     gate.resolve({ paid: true, at: CLOCK + 20 });
     await pass;
-    expect(runtime.get(id)!.members.map((m: any) => hex(m.groupKey)), 'the payment found is acted on under the lock').toContain(hex(stranger.groupKey));
+    expect(runtime.get(id)!.candidates.find((c: any) => hex(c.groupKey) === hex(stranger.groupKey))?.paid, 'the payment found is noted under the lock').toBe(true);
+    expect(runtime.get(id)!.members.map((m: any) => hex(m.groupKey)), 'and lets nobody in by itself').not.toContain(hex(stranger.groupKey));
     answer = { paid: true, at: CLOCK + 20 };
   }, 30_000);
 
@@ -305,12 +309,14 @@ describe('R12 avail-5 — a room\'s pass reads with no lock held and folds under
   it('R12-AV5-09: a removal with its new generation made while the pass reads survives the fold', async () => {
     const model = modelLane();
     const admin = identityFor(0x4E);
-    const { runtime, sync } = roomFor(admin, model);
+    const { runtime, sync, store } = roomFor(admin, model);
     const room = await runtime.create({ name: 'busy' });
     const id = hex(room.groupId);
     const b = await candidateFor(0x4F, room.groupId);
     const c = await candidateFor(0x50, room.groupId);
     await runtime.admit(id, [b, c]);
+    await store.put(id, serializeGroupRecord({ ...runtime.get(id), pendingControl: [] }));
+    await runtime.load();
     const { entered, release } = model.holdReads();
     const pass = sync();
     await entered;
@@ -335,9 +341,10 @@ describe('R12 avail-5 — a room\'s pass reads with no lock held and folds under
     const app = readFileSync('web/app.js', 'utf8');
     const env: Record<string, any> = {
       ensureGroupThread: (record: any) => record.thread, groupControlFailureShownAt: new Map(), flashWalletIdentityStatus: () => {}, t: (k: string) => k,
-      applyGroupMessagesToThread: async () => 0, applyPublicGroupMessagesToThread: async () => 0,
+      applyGroupMessagesToThread: async () => 0, applyPublicGroupMessagesToThread: async () => 0, relabelGroupRowsByRoster: () => 0,
       dropGroupMessagesBySenderKey: () => 0, dropGroupMessagesByChainKey: () => 0, dropHiddenPublicGroupMessages: () => 0, moderationHideLifted: () => false,
       GROUP_ECHO_CONFIRM_MS: 600_000, refreshThreadAfterMessageChange: () => {}, encryptedMessageStore: null, console: { warn: () => {} },
+      threads: [], GROUP_THREAD_PREFIX: 'group:', bytesToHex: (b: any) => Buffer.from(b ?? []).toString('hex'),
     };
     const names = Object.keys(env);
     const lift = (declaration: string, exported: string) => new Function(...names, `${sourceBlock(app, declaration)}\nreturn ${exported};`)(...names.map((n) => env[n]));

@@ -8,7 +8,7 @@ import { publicShardCodeCellFor, publicShardDataCellFor } from './shard-address.
 import { CUTOVER_EPOCH } from './cutover-epoch.mjs?v=7';
 import { serializeBoc, tonCell } from './pwa-contract-transactions.mjs?v=60';
 import { sendPlathoWalletTransaction } from './platho-wallet.mjs?v=100';
-import { applyShardSurcharge, surchargeExtraNanotons, LANE_PUBLIC } from './shard-debt.mjs?v=89';
+import { applyShardSurcharge, surchargeExtraNanotons, LANE_PUBLIC } from './shard-debt.mjs?v=93';
 
 export async function buildPublicPublishWalletMessage({ kind, keyArg = 0n, shardSeq = 0, header, body, value, partitionKey, epochTag, nowUnix, boundary = CUTOVER_EPOCH, attachStateInit = true, prices = null }) {
   const live = BigInt(value) + directWriteLiveSurchargeNanotons({ prices, receiverGas: DIRECT_WRITE_GAS_MAX.public });

@@ -1618,7 +1618,7 @@ a .avatar.has-image,
 }
 
 .message-reply-quote-author {
-  color: var(--accent);
+  color: var(--accent-ink-tint, var(--accent-ink, var(--accent)));
   font-size: 12px;
   font-weight: 700;
 }
@@ -1634,6 +1634,10 @@ a .avatar.has-image,
 .message.out .message-reply-quote-snippet {
   color: inherit;
   opacity: 0.72;
+}
+
+.message.out .message-reply-quote-author {
+  color: inherit;
 }
 
 @keyframes reply-target-flash {
@@ -1725,6 +1729,28 @@ a .avatar.has-image,
 
 .message[data-status="failed"] .message-meta {
   color: var(--danger-ink, var(--danger));
+}
+
+.message-meta-sender {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  display: inline-block;
+  min-height: 24px;
+  margin: -5px 0;
+  padding: 5px 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .message-meta-sender:hover {
+    text-decoration: underline;
+  }
 }
 
 .message-actions {

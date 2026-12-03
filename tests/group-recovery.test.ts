@@ -118,7 +118,7 @@ describe('GROUP RECOVERY — a group outlives its device', () => {
       expect(hex(groupRosterKeyFor(back[0], 0)!)).toBe(hex(groupRosterKeyFor(made, 0)!));
       expect(back[0].snapshotApplied).toBe(true);
       expect(restored.entries[0].r).toBe(hex(groupRosterKeyFor(made, 0)!));
-      expect(restored.entries[0].a, 'the owner, whose lane is read first').toBe(hex(made.self));
+      expect(groupsRecoverySecret(restored.entries[0]).inviter, 'the owner, whose lane is read first').toBe(hex(made.self));
     }
     expect(back[0].admins.map(hex)).toContain(hex(made.self));
     expect(fresh.sent).toHaveLength(0);

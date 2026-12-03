@@ -1,7 +1,7 @@
 
 import { parseTonAddress, randomBytes, sha256Sync } from './crypto/platho-crypto.mjs?v=32';
 import { readPublicPostPayloadV2 } from './pwa-contract-transactions.mjs?v=60';
-import { createPerKeyLock } from './group-store.mjs?v=43';
+import { createPerKeyLock } from './group-store.mjs?v=197';
 import {
   isPublicGroupBanned,
   PUBLIC_GROUP_ID_BYTES, PUBLIC_GROUP_KIND, applyPublicGroupRows, createPublicGroupRecord, decodePublicGroupControl,
@@ -188,7 +188,12 @@ function rowOf(doc, { decodeDocument, onAvatarBytes }) {
   const text = blocks.filter((block) => block?.type === 'text').map((block) => String(block.text ?? '')).join('\n').trim().slice(0, PUBLIC_GROUP_TEXT_MAX_CHARS);
   if (!text) return null;
   const username = blocks.find((block) => block?.type === 'sender')?.username ?? null;
-  return { ...base, text, ...(username ? { senderUsername: String(username).slice(0, 64) } : {}) };
+  const reply = blocks.find((block) => block?.type === 'reply' && block.refEntryId) ?? null;
+  return {
+    ...base, text,
+    ...(username ? { senderUsername: String(username).slice(0, 64) } : {}),
+    ...(reply ? { replyTo: { refEntryId: String(reply.refEntryId), author: String(reply.author ?? ''), snippet: String(reply.snippet ?? '') } } : {}),
+  };
 }
 
 function avatarBytesFor(record, rows) {
@@ -493,7 +498,7 @@ export function createPublicGroupRuntime({
       return persist({ ...record, read: { ...(record.read ?? {}), chat: {} } });
     },
 
-    async say(groupId, text, { onSealed = null } = {}) {
+    async say(groupId, text, { replyTo = null, onSealed = null } = {}) {
       const me = requireSelf();
       const record = requireRecord(groupId);
       if (record.leftAt) throw new Error('this device left the group');
@@ -508,7 +513,10 @@ export function createPublicGroupRuntime({
         sent = await publish({
           groupId: record.groupId,
           uid: publicGroupChatUid(record.groupId, record.founder),
-          blocks: [{ type: 'text', text: body }],
+          blocks: [
+            ...(replyTo?.refEntryId ? [{ type: 'reply', refEntryId: String(replyTo.refEntryId), author: String(replyTo.author ?? ''), snippet: String(replyTo.snippet ?? '') }] : []),
+            { type: 'text', text: body },
+          ],
           streamId,
         });
       } catch (error) {

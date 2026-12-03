@@ -61,12 +61,12 @@ describe('CONV-LANE (read assembly)', () => {
     expect(opened.openedAs).toBe('recipient');
   }, 120_000);
 
-  it('CONV-PAGE-01: a shard that outran the 128-body window is paged BACK to the device\'s last whole read of it — and a real gap is said once', async () => {
+  it('CONV-PAGE-01: a shard that outran the 128-body window is walked UP from where the device stood — and a real gap is said once', async () => {
     const A: any = await createMessagingIdentity();
     const B: any = await createMessagingIdentity();
     const bBundle = exportPublicKeyBundle(B.encryptionKeyPair);
     const routeA = await outgoingRecordShard({ kRoot, selfKeyId: keyIdA, peerKeyId: keyIdB, createdAtSec: CREATED });
-    const N = 700;
+    const N = 1400;
     const rows: Array<{ bodyCell: any; source: null; createdLt: string; createdAt: number; seq: number }> = [];
     for (let seq = 1; seq <= N; seq += 1) {
       const capsule = await createEncryptedConvCapsule(`msg ${seq}`, bBundle, A, routeA.bucketKey, {});
@@ -84,6 +84,10 @@ describe('CONV-LANE (read assembly)', () => {
     const readMessagesWithSource = async (address: string, options: any = {}) => {
       reads.push(options);
       if (addrKey(address) !== shardKey) return [];
+      if (options?.startLt != null) {
+        return rows.filter((r) => r.seq <= visible && BigInt(r.createdLt) >= BigInt(options.startLt)).sort((a, b) => a.seq - b.seq).slice(0, 128)
+          .map(({ bodyCell, source, createdLt, createdAt }) => ({ bodyCell, source, createdLt, createdAt }));
+      }
       const endLt = options?.endLt == null ? null : BigInt(options.endLt);
       return rows.filter((r) => r.seq <= visible && (endLt === null || BigInt(r.createdLt) <= endLt)).sort((a, b) => b.seq - a.seq).slice(0, 128)
         .map(({ bodyCell, source, createdLt, createdAt }) => ({ bodyCell, source, createdLt, createdAt }));
@@ -97,15 +101,17 @@ describe('CONV-LANE (read assembly)', () => {
     try {
       visible = 100;
       await lane.readIncoming({ kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2, states: states(), knownSeqOf: () => -1 });
-      visible = N;
+      visible = 700;
       reads.length = 0;
       const entries = await lane.readIncoming({ kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2, states: states(), knownSeqOf: () => 100 });
       const seqs = new Set(entries.map((e: any) => Number(e.seq)));
-      for (let seq = 101; seq <= N; seq += 1) expect(seqs.has(seq), `seq ${seq} must be readable — it was never read before`).toBe(true);
-      expect(reads.filter((o) => o?.endLt != null).length, 'four older pages: 445.., 317.., 189.., 61..').toBe(4);
+      for (let seq = 101; seq <= 700; seq += 1) expect(seqs.has(seq), `seq ${seq} must be readable — it was never read before`).toBe(true);
+      expect(reads.filter((o) => o?.endLt != null).length, 'the page under the window: 445..572').toBe(1);
+      expect(reads.filter((o) => o?.startLt != null).length, 'three pages up: 101.., 229.., 357..').toBe(3);
       expect(lane.shardReadStats().pagedBack, 'counted').toBe(4);
-      expect(warns, 'the window was closed, so nothing to say').toEqual([]);
+      expect(warns, 'the walk met the window, so nothing to say').toEqual([]);
 
+      visible = N;
       const fresh = createConvReadLane({ readMessagesWithSource });
       reads.length = 0;
       await fresh.readIncoming({ kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2, knownSeqOf: () => 10 });
@@ -113,17 +119,14 @@ describe('CONV-LANE (read assembly)', () => {
       expect(warns[0]).toMatch(/outran the reader/);
       await fresh.readIncoming({ kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2, knownSeqOf: () => 10 });
       expect(warns.length, 'not a line per pass').toBe(1);
-
-      reads.length = 0;
-      const plain = await fresh.readIncoming({ kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2 });
-      expect(plain.length, 'the newest 128').toBe(128);
-      expect(reads.filter((o) => o?.endLt != null).length).toBe(0);
+      const third = await fresh.readIncoming({ kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2, knownSeqOf: () => 10 });
+      expect(new Set(third.map((e: any) => Number(e.seq))).size, 'seq 11..1400').toBe(N - 10);
 
       reads.length = 0;
       const warnsBefore = warns.length;
-      const cold = await fresh.readIncoming({ kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2, knownSeqOf: () => -1 });
-      expect(cold.length, 'the newest window and four older pages: seq 61..700').toBe(640);
-      expect(reads.filter((o) => o?.endLt != null).length, 'a full window with no mark is paged, to the cap').toBe(4);
+      const cold = await createConvReadLane({ readMessagesWithSource }).readIncoming({ kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2, knownSeqOf: () => -1 });
+      expect(new Set(cold.map((e: any) => Number(e.seq))).size, 'the newest window, the page under it and four pages up: 1..512 and 1145..1400').toBe(768);
+      expect(reads.filter((o) => o?.startLt != null).length, 'a full window with nothing held is walked up, to the budget').toBe(4);
       expect(warns.length, 'said once per shard, and it was said already').toBe(warnsBefore);
     } finally {
       console.warn = origWarn;
@@ -140,16 +143,19 @@ describe('CONV-LANE (read assembly)', () => {
 describe('CONV-LANE — the change-marker gate', () => {
   const window = { kRoot, selfKeyId: keyIdB, peerKeyId: keyIdA, epochNow: EPOCH, windowW: 2 };
 
+  const listed = (rows: any[], newestLt: string) => Object.defineProperty([...rows], 'rawNewestLt', { value: newestLt });
+
   function countingLane(bodiesByAddress = new Map<string, any[]>()) {
     const reads: string[] = [];
+    const top = { lt: '1000000' };
     const lane = createConvReadLane({
       verifyWriteSig: false,
       readMessagesWithSource: async (address: string) => {
         reads.push(addrKey(address));
-        return bodiesByAddress.get(addrKey(address)) ?? [];
+        return listed(bodiesByAddress.get(addrKey(address)) ?? [], top.lt);
       },
     });
-    return { lane, reads };
+    return { lane, reads, top };
   }
 
   const statesFor = (addresses: string[], lt: string) =>
@@ -192,7 +198,7 @@ describe('CONV-LANE — the change-marker gate', () => {
       readMessagesWithSource: async (address: string) => {
         reads.push(addrKey(address));
         if (failing) throw new Error('transient');
-        return [];
+        return listed([], '100');
       },
     });
     const shards = await (await import('../web/conv-discovery.mjs')).incomingRecordShards(window as any);
@@ -217,6 +223,26 @@ describe('CONV-LANE — the change-marker gate', () => {
     reads.length = 0;
     await lane.readIncoming({ ...window, shards, states: blank });
     expect(reads.length, 'still unknown, so still read — no mark was ever taken').toBe(shards.length);
+  }, 120_000);
+
+  it('CONV-MARK-06 (R1.3): a shard whose state names a transaction its window does not list yet is not marked — read again until it does (MEASURED round 286, G1-326)', async () => {
+    const { lane, reads, top } = countingLane();
+    const shards = await (await import('../web/conv-discovery.mjs')).incomingRecordShards(window as any);
+    const addresses = shards.map((s: any) => s.address);
+    const states = statesFor(addresses, '100');
+    top.lt = '99';
+    await lane.readIncoming({ ...window, shards, states });
+    expect(reads.length).toBe(addresses.length);
+    reads.length = 0;
+    await lane.readIncoming({ ...window, shards, states });
+    expect(reads.length, 'the window short of the state: read again').toBe(addresses.length);
+    top.lt = '100';
+    reads.length = 0;
+    await lane.readIncoming({ ...window, shards, states });
+    expect(reads.length, 'the window reached it: read').toBe(addresses.length);
+    reads.length = 0;
+    await lane.readIncoming({ ...window, shards, states });
+    expect(reads, 'then marked, and skipped').toEqual([]);
   }, 120_000);
 
   it('CONV-MARK-04: forgetShard drops the mark, so a caller whose DECRYPT failed gets the bytes again', async () => {

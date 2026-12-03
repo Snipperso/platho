@@ -20,7 +20,7 @@ class FakeElement {
   all(): FakeElement[] { return [this, ...this.children.flatMap((child) => child.all())]; }
 }
 
-function joinCard({ record, mine = false, admin = true }: { record: any; mine?: boolean; admin?: boolean }) {
+function joinCard({ record, mine = false, admin = true, threadWallet = '0:31' }: { record: any; mine?: boolean; admin?: boolean; threadWallet?: string | null }) {
   const declines: any[] = [];
   const admits: any[] = [];
   const env: Record<string, any> = {
@@ -28,7 +28,7 @@ function joinCard({ record, mine = false, admin = true }: { record: any; mine?: 
     groupRuntimeInstance: { get: () => record },
     t: (k: string) => `<${k}>`,
     groupSelfIsAdmin: () => admin,
-    groupJoinBoundToThread: (join: any) => join,
+    groupJoinBoundToThread: (join: any) => (threadWallet ? { ...join, wallet: threadWallet } : null),
     activeThread: () => ({}),
     admitGroupCandidate: (...args: any[]) => { admits.push(args); },
     declineGroupCandidateRequest: async (...args: any[]) => { declines.push(args); return true; },
@@ -49,13 +49,16 @@ const room = (candidates: any[], members: any[] = []) => ({ name: 'the door', me
 
 describe('the join request card in a private conversation', () => {
   it('GD-01: a waiting request offers Admit and Decline; Decline marks the request the queue holds, by its key', () => {
-    const { buttons, note, declines } = joinCard({ record: room([asker]) });
+    const { buttons, note, declines, admits } = joinCard({ record: room([asker]) });
     expect(note).toBe('<group.candidateWaiting>');
     expect(buttons.map((b) => b.textContent)).toEqual(['<group.admit>', '<group.decline>']);
     buttons[1].listeners.click();
     expect(declines).toHaveLength(1);
     expect(declines[0][0]).toBe('room-1');
     expect(hexOf(declines[0][1])).toBe(hexOf(asker.groupKey));
+    buttons[0].listeners.click();
+    expect(admits).toHaveLength(1);
+    expect(admits[0][1]).toBe(asker);
   });
 
   it('GD-02: a declined request says so and keeps Admit alone — a change of mind is one press', () => {
@@ -65,13 +68,26 @@ describe('the join request card in a private conversation', () => {
     expect(buttons.map((b) => b.textContent)).toEqual(['<group.admit>']);
   });
 
-  it('GD-03: a token the queue does not hold yet has nothing to decline; a member, a non-admin and the sender see no buttons', () => {
-    expect(joinCard({ record: room([]) }).buttons.map((b) => b.textContent)).toEqual(['<group.admit>']);
+  it('GD-03: a token the door did not take offers an admin nothing and says nothing; a member, a non-admin and the sender see no buttons', () => {
+    const untaken = joinCard({ record: room([]) });
+    expect(untaken.buttons).toHaveLength(0);
+    expect(untaken.note).toBeNull();
+    expect(joinCard({ record: room([]), admin: false }).note, 'a non-admin still reads that the person waits').toBe('<group.candidateWaiting>');
     const seated = joinCard({ record: room([], [{ groupKey: key(0x31) }]) });
     expect(seated.note).toBe('<group.joinAdmitted>');
     expect(seated.buttons).toHaveLength(0);
     expect(joinCard({ record: room([asker]), admin: false }).buttons).toHaveLength(0);
     expect(joinCard({ record: room([asker]), mine: true }).buttons).toHaveLength(0);
+  });
+});
+
+describe('a join token drawn in another conversation', () => {
+  it('GD-06: offers nothing for the asker\'s own request — not Decline, not Admit', () => {
+    const elsewhere = joinCard({ record: room([asker]), threadWallet: '0:99' });
+    expect(elsewhere.buttons).toHaveLength(0);
+    expect(elsewhere.note).toBeNull();
+    expect(joinCard({ record: room([asker]), threadWallet: null }).buttons, 'a conversation that knows no wallet').toHaveLength(0);
+    expect(joinCard({ record: room([asker]), threadWallet: '0:31' }).buttons.map((b) => b.textContent), 'its own conversation').toEqual(['<group.admit>', '<group.decline>']);
   });
 });
 

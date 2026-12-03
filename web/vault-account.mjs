@@ -10,7 +10,7 @@ import {
 import { feeVaultCodeBoc, feeVaultCodeAvailable } from './shard-address.mjs?v=49';
 import { createAthWalletMessage } from './pwa-contract-transactions.mjs?v=60';
 import { athTransferTopUpNanotons, buildAthWalletTopUpMessage } from './ath-request-reserve.mjs?v=12';
-import { buildUnfreezeMessage } from './frozen-account.mjs?v=31';
+import { buildUnfreezeMessage } from './frozen-account.mjs?v=35';
 
 export const VAULT_UNAVAILABLE = 'unavailable';
 export const VAULT_ABSENT = 'absent';

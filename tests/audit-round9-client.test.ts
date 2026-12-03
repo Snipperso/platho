@@ -207,6 +207,7 @@ function laneOver(shards: Record<string, Row[]>) {
       reads.push({ address, endLt: options?.endLt ?? null });
       const rows = shards[address] ?? [];
       const endLt = options?.endLt == null ? null : BigInt(options.endLt);
+      if (options?.startLt != null) { const startLt = BigInt(options.startLt); return rows.filter((r) => BigInt(r.createdLt) >= startLt).slice(0, PAGE).map((r) => ({ bodyCell: r.body, createdLt: String(r.createdLt) })); }
       const visible = endLt === null ? rows : rows.filter((r) => r.createdLt <= endLt);
       return visible.slice(-PAGE).reverse().map((r) => ({ bodyCell: r.body, createdLt: String(r.createdLt) }));
     },
@@ -319,6 +320,7 @@ describe('R9 D9-2 — a group lane read short is walked deep and the day stays u
       readMessagesWithSource: async (address: string, options: any = {}) => {
         readsBy.set(address, (readsBy.get(address) ?? 0) + 1);
         const endLt = options?.endLt == null ? null : BigInt(options.endLt);
+        if (options?.startLt != null) { const startLt = BigInt(options.startLt); return flood.filter((r) => BigInt(r.createdLt) >= startLt).slice(0, PAGE).map((r) => ({ bodyCell: r.body, createdLt: String(r.createdLt) })); }
         const visible = endLt === null ? flood : flood.filter((r) => r.createdLt <= endLt);
         return visible.slice(-PAGE).reverse().map((r) => ({ bodyCell: r.body, createdLt: String(r.createdLt) }));
       },
@@ -336,17 +338,17 @@ describe('R9 D9-2 — a group lane read short is walked deep and the day stays u
       return { reads: Math.max(0, ...readsBy.values()), read: today(record)?.read === true };
     };
     const first = await pass();
-    expect(first.reads, 'pass 1: the routine cap (newest window + four older pages)').toBe(5);
+    expect(first.reads, 'pass 1: the routine budget (the newest window, the page under it, four pages up)').toBe(6);
     expect(first.read, 'and the day is not read').toBe(false);
     const second = await pass();
-    expect(second.reads, 'pass 2 walks the short lane DEEP — MEASURED before the fix: 0 reads, the lane skipped as unchanged').toBe(33);
+    expect(second.reads, 'pass 2 walks the short lane DEEP — MEASURED before the fix: 0 reads, the lane skipped as unchanged').toBe(34);
     expect(second.read, 'still short: still unread (before the fix pass 2 marked it read)').toBe(false);
     let passes = 2;
     let closed = false;
     while (passes < 40 && !closed) {
       passes += 1;
       const next = await pass();
-      expect(next.reads, 'every later pass is bounded').toBeLessThanOrEqual(33);
+      expect(next.reads, 'every later pass is bounded').toBeLessThanOrEqual(34);
       closed = next.read;
     }
     expect(closed, 'the lane is walked to its end across passes, and only then is the day read').toBe(true);
@@ -361,6 +363,7 @@ describe('R9 D9-2 — a group lane read short is walked deep and the day stays u
       readMessagesWithSource: async (_address: string, options: any = {}) => {
         reads += 1;
         const endLt = options?.endLt == null ? null : BigInt(options.endLt);
+        if (options?.startLt != null) { const startLt = BigInt(options.startLt); return flood.filter((r) => BigInt(r.createdLt) >= startLt).slice(0, PAGE).map((r) => ({ bodyCell: r.body, createdLt: String(r.createdLt) })); }
         const visible = endLt === null ? flood : flood.filter((r) => r.createdLt <= endLt);
         return visible.slice(-PAGE).reverse().map((r) => ({ bodyCell: r.body, createdLt: String(r.createdLt) }));
       },
@@ -373,7 +376,7 @@ describe('R9 D9-2 — a group lane read short is walked deep and the day stays u
       pointer: { admin, epoch: 20_700, generation: 0, seq: 1 },
     });
     expect(snapshot, 'nothing but junk here').toBeNull();
-    expect(reads, 'the newest window and thirty-two older pages').toBe(33);
+    expect(reads, 'the newest window, the page under it and thirty-two pages up').toBe(34);
   });
 });
 
@@ -690,7 +693,7 @@ describe("R9 PS-2 — a private group's picture is keyed to a secret the roster 
     const fresh = { ...held, seq: 1, key: '12'.repeat(32) };
     expect(avatarPointerKeepingSecret(fresh, held), 'a pointer with its own secret is taken as it is').toEqual(fresh);
     const store = code(readFileSync('web/group-store.mjs', 'utf8'));
-    expect(store, 'the ROSTER fold').toContain('avatar: avatarPointerKeepingSecret(row.payload.avatar ?? next.avatar, next.avatar),');
+    expect(store, 'the ROSTER fold').toContain('avatar: asBase ? avatarPointerKeepingSecret(row.payload.avatar ?? next.avatar, next.avatar) : next.avatar,');
     expect(store, 'the PROFILE fold').toContain("...('avatar' in row.payload ? { avatar: avatarPointerKeepingSecret(row.payload.avatar, next.avatar) } : {}),");
   });
 
@@ -715,21 +718,22 @@ describe('R9 READ-GAP — a shard read short is read again, and a flood is walke
     expect(second.reads, 'the same marker must not skip a shard that was read short').toBeGreaterThan(0);
   });
 
-  it('R9-GAP-02: a flood deeper than any single pass is walked a page cap further on every pass, and the capsules under it arrive (C4-4)', async () => {
+  it('R9-GAP-02: a flood deeper than any single pass is walked up a page budget a pass — the capsules under it arrive at once, and the walk closes (C4-4)', async () => {
     const { pass } = laneOver({ [SHARD_A]: shardRows([['seq', 3], ['junk', PAGE * 40]]) });
-    let got: number[] = [];
     let passes = 0;
     let maxReads = 0;
+    let closed = false;
     while (passes < 20) {
       passes += 1;
       const result = await pass();
       maxReads = Math.max(maxReads, result.reads);
-      if (result.seqs.length > 0) { got = result.seqs; expect(result.gaps, 'the pass that reaches them is clean').toEqual([]); break; }
+      if (passes === 1) expect(result.seqs, 'the three capsules under the flood, at once').toEqual([1, 2, 3]);
+      if (result.gaps.length === 0) { closed = true; break; }
       expect(result.gaps, `pass ${passes} is short and says so`).toEqual([SHARD_A]);
     }
-    expect(got, 'the three capsules under the flood').toEqual([1, 2, 3]);
-    expect(maxReads, 'no pass reads more than the routine bound (newest window + four older pages)').toBeLessThanOrEqual(5);
-    expect(passes, '40 junk pages at 4 fresh pages a pass').toBeLessThanOrEqual(11);
+    expect(closed, 'the walk meets the window').toBe(true);
+    expect(maxReads, 'no pass reads more than the routine bound (the newest window, the page under it and four pages up)').toBeLessThanOrEqual(6);
+    expect(passes, '40 junk pages at 4 a pass').toBeLessThanOrEqual(11);
     expect((await pass()).reads, 'closed: the gate works again').toBe(0);
   });
 
@@ -750,7 +754,8 @@ describe('R9 READ-GAP — a shard read short is read again, and a flood is walke
       [SHARD_B]: shardRows([['seq', 3], ['junk', PAGE * 20]]),
     });
     const result = await pass({ addresses: [SHARD_A, SHARD_B], fullWalk: (address: string) => address === SHARD_A });
-    expect(result.seqs, 'A (deep) reaches its capsules; B (routine) cannot in one pass').toEqual([1, 2, 3]);
-    expect(result.gaps).toEqual([SHARD_B]);
+    expect(result.seqs, 'the capsules of both').toEqual([1, 1, 2, 2, 3, 3]);
+    expect(result.gaps, 'B (routine) is short').toEqual([SHARD_B]);
+    expect(result.readsOf, 'A (deep) read whole').toContainEqual([SHARD_A, false]);
   });
 });

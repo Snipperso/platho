@@ -164,9 +164,10 @@ function composer(facts: Record<string, any> = {}) {
     fn('function composerChannelShardFact('), fn('function composerThreadShardFact('), fn('function composerPublicRoutes('),
     fn('function publicDirectLiveExtraNanotons('), fn('function composerPublicRoutedHoldExtra('),
     fn('function publicComposerFinalCostLine('), fn('function publicRowFinalCost('), fn('function publicPartsFinalCost('),
-    fn('function groupCapsulesFinalCost('), fn('function groupChainPriceLine('), fn('function groupAvatarPrice('),
+    fn('function groupCapsulesFinalCost('), fn('function groupChainPriceLine('), fn('function groupRowsOneTransferLine('), fn('function groupRowsOneTransferCost('),
+    fn('function groupRosterRows('), fn('function groupAvatarPrice('),
     fn('function publicGroupUidOf('), fn('function publicGroupRowPrice('), fn('function publicGroupPriceLine('),
-  ], '{ privateComposerFinalCostLine, publicComposerFinalCostLine, groupChainPriceLine, groupAvatarPrice, groupCapsulesFinalCost, publicGroupPriceLine }');
+  ], '{ privateComposerFinalCostLine, publicComposerFinalCostLine, groupChainPriceLine, groupRowsOneTransferLine, groupRowsOneTransferCost, groupRosterRows, groupAvatarPrice, groupCapsulesFinalCost, publicGroupPriceLine }');
 }
 
 const afterFlip = () => { vi.useFakeTimers(); vi.setSystemTime((E + 3 * 86_400 + 7_200) * 1000); };
@@ -306,6 +307,20 @@ describe("FCOST — a private group's own writes, after the flip [2026-10-01 —
     expect(composer({ groups: { g: groupRecord(roster) }, avatarPlan, hold: 40_000_000n }).groupAvatarPrice('g', 9_000).hold).toBe(80_000_000n - RESERVE_BASE);
   });
 
+  it('FCOST-G6: a leave of a room not let into yet writes two rows in ONE transfer, its roster lane and its daily lane, priced as one transfer; one row, its own line', () => {
+    afterFlip();
+    const marked = groupCapsulePlan(140);
+    const twin = groupCapsulePlan(120);
+    const rows = [{ lane: 'roster', plan: marked }, { lane: 'daily', plan: twin }];
+    const fresh = composer({ groups: { g: groupRecord() }, hold: 40_000_000n });
+    const first = convMessageFinalCost({ generation: 18, sizeClasses: marked.parts.map((p: any) => p.sizeClass), first: true, recordIndex: 1 });
+    const second = convMessageFinalCost({ generation: 18, sizeClasses: twin.parts.map((p: any) => p.sizeClass), first: true, recordIndex: 1 });
+    expect(fresh.groupRowsOneTransferLine(rows, 'g'), 'MEASURED round 241: one row priced, two written')
+      .toBe(costLine(up4(first.cost + second.cost - walletOnceFinalCost({ generation: 18 })), up4(80_000_000n - RESERVE_BASE)));
+    expect(fresh.groupRowsOneTransferLine([rows[1]], 'g')).toBe(fresh.groupChainPriceLine(twin, 'g', 'daily'));
+    expect(readFileSync('web/app.js', 'utf8')).toContain('const price = () => groupRowsOneTransferLine(runtime.leavePlans(groupId), groupId);');
+  });
+
   it("FCOST-G5: a public room's dialog prices its row into the room's thread, both figures; a room not held is a thread row all the same", () => {
     afterFlip();
     const blocks = [{ type: 'group', bytes: new Uint8Array(120) }];
@@ -318,15 +333,18 @@ describe("FCOST — a private group's own writes, after the flip [2026-10-01 —
     expect(composer({ chainFacts: facts }).publicGroupPriceLine(blocks, null)).toBe(roomRow({ first: true }));
   });
 
-  it('FCOST-G4: every private group dialog says both figures for its own lane, and a removal quotes the removal chosen', () => {
+  it('FCOST-G4: every private group dialog says both figures for its own lane, and a removal quotes both its transfers', () => {
     const calls = app.split(String.fromCharCode(10)).filter((line) => line.includes('groupChainPriceLine(')).map((line) => line.slice(line.indexOf('groupChainPriceLine(')));
-    const sites = calls.filter((line) => !line.startsWith('groupChainPriceLine(plan, groupId'));
-    expect(sites.length).toBeGreaterThanOrEqual(10);
+    const sites = calls.filter((line) => !line.startsWith('groupChainPriceLine(plan, groupId') && !line.startsWith('groupChainPriceLine(items[0].plan, groupId, items[0].lane)'));
+    expect(sites.length).toBeGreaterThanOrEqual(6);
     for (const line of sites) expect(line, line).toMatch(/, groupId(, '(roster|daily)')?\)/);
-    expect(app).toContain("groupChainPriceLine(runtime.controlPlan(groupId, GROUP_KIND.LEAVE), groupId, 'daily')");
+    expect(app).toContain('const price = () => groupRowsOneTransferLine(runtime.leavePlans(groupId), groupId);');
     const remove = app.slice(app.indexOf('async function removeGroupMember('), app.indexOf('async function openCreateGroupDialog('));
-    expect(remove).toContain('groupChainPriceLine(result.cutReading === true ? plan.capsules : plan.capsulesWithoutRekey, groupId, ');
-    expect(remove).toContain('cost: formatTonNanotonsUp(withRekey.cost - withoutRekey.cost), hold: formatTonNanotonsUp(withRekey.hold - withoutRekey.hold),');
+    expect(remove).toContain("const removal = groupCapsulesFinalCost(plan.capsules, { groupId, lane: 'roster' });");
+    expect(remove).toContain("? groupRowsOneTransferCost(groupRosterRows(plan.snapshotCapsules), groupId, { afterDeploy: true })");
+    expect(remove, 'the vault setup the first transfer spends is on the balance for the second').toContain('const second = removal.cost + removal.deposit + roster.hold;');
+    expect(remove).toContain('const hold = removal.hold > second ? removal.hold : second;');
+    expect(remove).toContain('composerCostAndHoldLine({ cost: removal.cost + roster.cost, hold, setup: removal.deposit, parts: removal.parts + roster.parts })');
     expect(app).toContain('const price = attachment ? groupAvatarPrice(groupId, attachment.bytes.length) : null;');
     expect(app, 'no dialog prices a group capsule at the flat direct door any more').not.toContain('groupCapsulesChargeNanotons');
   });

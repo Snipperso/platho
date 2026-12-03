@@ -152,11 +152,12 @@ describe('a reply can quote MY OWN message', () => {
     const body = app.slice(start, start + 900);
     expect(body).toMatch(/if \(!row\?\.dataset\?\.entryId\) return;/);
     expect(body, 'a direction test here would re-break exactly what this fixes').not.toMatch(/type === 'in'/);
-    expect(app).toMatch(/function privateMessageRenderSignature\(message, showMeta = true, groupStart = false\) \{[\s\S]{0,400}?message\?\.chainEntryId \?\? '',/);
-    const builder = app.slice(app.indexOf('const buildMessageRow = (message, showMeta, groupStart) => {'), app.indexOf('// THE STRIP AS A KEYED LIST'));
+    expect(app).toMatch(/function privateMessageRenderSignature\(message, showMeta = true, groupStart = false\) \{[\s\S]{0,400}?messageRowReplyRef\(message\) \?\? '',/);
+    const builder = app.slice(app.indexOf('const buildMessageRow = (message, showMeta, groupStart, senderWallet = null) => {'), app.indexOf('// THE STRIP AS A KEYED LIST'));
     expect(builder.length, 'the slice really spans the row builder').toBeGreaterThan(1000);
-    expect(builder).toMatch(/if \(message\.chainEntryId !== undefined && message\.chainEntryId !== null && messageStatusKey\(message\) !== 'failed'\) row\.dataset\.entryId = String\(message\.chainEntryId\);/);
-    expect(builder.indexOf('row.dataset.entryId = String(message.chainEntryId)'), 'the anchor is set BEFORE the button is asked for')
+    expect(builder).toMatch(/const replyRef = messageRowReplyRef\(message\);\n\s*if \(replyRef !== null\) row\.dataset\.entryId = replyRef;/);
+    expect(app).toMatch(/function messageRowReplyRef\(message\) \{\n\s*const status = messageStatusKey\(message\);\n\s*if \(status === 'failed'\) return null;/);
+    expect(builder.indexOf('row.dataset.entryId = replyRef'), 'the anchor is set BEFORE the button is asked for')
       .toBeLessThan(builder.indexOf('appendRowReplyButton(row, beginPrivateReplyForRow)'));
     expect(body).toMatch(/cluster\.insertBefore\(button, copy\)/);
   });

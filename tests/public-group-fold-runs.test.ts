@@ -27,7 +27,7 @@ function harness() {
   };
   const names = Object.keys(env);
   // eslint-disable-next-line no-new-func
-  const fold = new Function(...names, `${fn('async function applyPublicGroupMessagesToThread(thread, record, messages, writes = null) {')}\nreturn applyPublicGroupMessagesToThread;`)(...names.map((n) => env[n]));
+  const fold = new Function(...names, `${fn('function groupReplyBlockIn(')}\n${fn('function groupRowContentFields(')}\n${fn('async function applyPublicGroupMessagesToThread(thread, record, messages, writes = null) {')}\nreturn applyPublicGroupMessagesToThread;`)(...names.map((n) => env[n]));
   return { fold, calls };
 }
 const SELF = hex(0xaa);

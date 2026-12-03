@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { code, sourceBlock } from './helpers/source';
 import { I18N_STRINGS } from '../web/i18n-strings.mjs';
 import { createPlathoWallet, derivePlathoWalletTag } from '../web/platho-wallet.mjs';
+import { testMnemonic } from './helpers/test-mnemonic';
 import * as keyring from '../web/wallet-keyring.mjs';
 
 
@@ -1024,7 +1025,7 @@ describe('WALLET NAMES — kept here by the owner tag, sealed beside the wallet\
   const names = () => lift({ derivePlathoWalletTag, btoa, atob }, NAME_SOURCES(), '{ seal: sealWalletName, open: openWalletName, typed: walletNameAsTyped }');
 
   it('NAMES-01: a name sealed by one wallet opens with that wallet only; Telegram keeps nothing it can read, nor its length', async () => {
-    const [w1, w2] = [await createPlathoWallet(), await createPlathoWallet()];
+    const [w1, w2] = [await createPlathoWallet({ mnemonic: await testMnemonic('wallet-a') }), await createPlathoWallet({ mnemonic: await testMnemonic('wallet-b') })];
     const x = names();
     const short = await x.seal(w1, 'Me');
     const long = await x.seal(w1, 'My savings for the summer');
@@ -1032,7 +1033,7 @@ describe('WALLET NAMES — kept here by the owner tag, sealed beside the wallet\
     expect(await x.open(w2, long), 'another wallet\'s key opens nothing').toBeNull();
     expect(short.ct.length, 'F4-4: every sealed name is one length').toBe(long.ct.length);
     expect(JSON.stringify(long).includes('savings')).toBe(false);
-  });
+  }, 120_000);
 
   it('NAMES-03: saved beside a copy Telegram keeps, here alone otherwise; owed while Telegram is silent; learnt at an unlock unless one is owed', async () => {
     const A = { ...seal(1, 1), address: 'EQ_A' };

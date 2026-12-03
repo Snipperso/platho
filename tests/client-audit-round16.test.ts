@@ -1469,7 +1469,7 @@ describe('R16 — the rest [E / F1-4, F1-9, F2-5, F2-7, F2-9, F2-10, F3-4]', () 
     expect(code(fn('async function attemptIntroFirstContactDirect(context, owner = undefined) {'))).toContain('await awaitWalletChainClock({ requireSettled: true });');
     const room = code(fn('async function sendGroupMessageFromComposer(thread, text) {'));
     expect(room, 'and a room\'s, before its runtime picks the day').toContain('await awaitWalletChainClock({ requireSettled: true, timeoutMs: 20_000 });');
-    expect(room.indexOf('await awaitWalletChainClock({ requireSettled: true, timeoutMs: 20_000 });')).toBeLessThan(room.indexOf('const sent = await runtime.say(groupId, text, { onSealed: stampEcho });'));
+    expect(room.indexOf('await awaitWalletChainClock({ requireSettled: true, timeoutMs: 20_000 });')).toBeLessThan(room.indexOf('const sent = await runtime.say(groupId, text, { replyTo, onSealed: stampEcho });'));
     const handler = code(readFileSync('web/intro-receive-handler.mjs', 'utf8'));
     expect(handler, 'MEASURED before: re-fetched at every build — ~274 requests a deploy').toContain("try { error.code = notMine ? 'INTRO_NOT_MINE' : 'INTRO_UNOPENABLE'; }");
     const runner = code(readFileSync('web/intro-scan-runner.mjs', 'utf8'));
